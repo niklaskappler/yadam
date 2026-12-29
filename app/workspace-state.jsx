@@ -1,21 +1,41 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { request } from "./api";
 import { livePhoto, photoFor, photos } from "./specimen-photos";
 
-export const initialFilters = { q: "", group: "", collection: "", presetCollection: "", pack: "", folder: "", page: 1 };
-const initialSpecimen = { text: null, size: 64, leading: 118, tracking: 0 };
+const emptyOverview = { groups: {}, tags: {}, sources: [], collections: [], ready: false };
+const initialSpecimen = { text: null, size: 96, leading: 105, tracking: -10 };
 const nextBackground = { photo: "white", white: "black", black: "photo" };
 const Workspace = createContext(null);
 
 export function WorkspaceProvider({ children }) {
-  const [filters, setFilters] = useState(initialFilters);
+  const [overview, setOverview] = useState(emptyOverview);
+  const [revision, setRevision] = useState(0);
+  const [selected, setSelected] = useState(() => new Set());
   const [specimen, setSpecimen] = useState(initialSpecimen);
   const [familyText, setFamilyText] = useState({});
   const [backgrounds, setBackgrounds] = useState({});
   const [offset] = useState(() => Math.floor(Math.random() * photos.length));
   const imageRequests = useRef(new Map());
   const localImages = useRef(new Map());
+
+  // Everything that lists assets depends on the revision, so one refresh updates the whole app.
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  useEffect(() => {
+    let active = true;
+    request("overview").then((result) => { if (active) setOverview({ ...result, ready: true }); })
+      .catch((error) => { if (active) setOverview((current) => ({ ...current, ready: true, error: error.message })); });
+    return () => { active = false; };
+  }, [revision]);
+
+  function toggleSelected(ref) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(ref)) next.add(ref);
+      return next;
+    });
+  }
 
   useEffect(() => {
     const urls = localImages.current;
@@ -56,11 +76,11 @@ export function WorkspaceProvider({ children }) {
       return;
     }
 
-    const request = Symbol();
-    imageRequests.current.set(key, request);
+    const attempt = Symbol();
+    imageRequests.current.set(key, attempt);
     updateBackground(key, { pending: true });
     const live = await livePhoto(previous.liveSeen);
-    if (imageRequests.current.get(key) !== request) return;
+    if (imageRequests.current.get(key) !== attempt) return;
     imageRequests.current.delete(key);
     if (live && !previous.liveSeen.includes(live.id)) {
       updateBackground(key, { mode, image: live.image, photo: live, pending: false,
@@ -107,7 +127,7 @@ export function WorkspaceProvider({ children }) {
     if (Object.keys(format).length) updateSpecimen(format);
   }
 
-  return <Workspace.Provider value={{ filters, setFilters, specimen, specimenFor, backgroundFor,
+  return <Workspace.Provider value={{ overview, revision, refresh, selected, toggleSelected, clearSelected: () => setSelected(new Set()), specimen, specimenFor, backgroundFor,
     updateSpecimen, updateFamilySpecimen, chooseImage, cycleBackground }}>
     {children}
   </Workspace.Provider>;

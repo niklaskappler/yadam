@@ -35,6 +35,9 @@ async function loadReference(photo, maxEdge) {
   return { photo, original: drawing.getImageData(0, 0, scratch.width, scratch.height) };
 }
 
+// The chosen photo carries over from the grid to a preset's page.
+let lastPhoto = null;
+
 export function usePresetReference(maxEdge = 960) {
   const [reference, setReference] = useState(null);
   const [photoError, setPhotoError] = useState("");
@@ -52,7 +55,7 @@ export function usePresetReference(maxEdge = 960) {
   useEffect(() => {
     let current = true;
     active.current = true;
-    loadReference(takeLocalPhoto(), maxEdge).then((next) => {
+    loadReference(lastPhoto ??= takeLocalPhoto(), maxEdge).then((next) => {
       if (current) { setReference(next); setBusy(false); }
     }).catch(() => {
       if (current) { setPhotoError("The reference photo could not be opened. Try another."); setBusy(false); }
@@ -71,6 +74,7 @@ export function usePresetReference(maxEdge = 960) {
         try { next = await loadReference(photo, maxEdge); } catch { /* use the local deck if the photo cannot be decoded */ }
       }
       next ||= await loadReference(takeLocalPhoto(reference?.photo.image), maxEdge);
+      lastPhoto = next.photo;
       if (active.current) setReference(next);
     } catch {
       if (active.current) setPhotoError("The next photo could not be opened. Try again.");
@@ -79,19 +83,33 @@ export function usePresetReference(maxEdge = 960) {
     }
   }
 
-  return { reference, photoError, busy, changePhoto };
+  async function choosePhoto(file) {
+    const image = URL.createObjectURL(file);
+    setBusy(true);
+    setPhotoError("");
+    try {
+      const next = await loadReference({ image }, maxEdge);
+      lastPhoto = next.photo;
+      if (active.current) setReference(next);
+    } catch {
+      URL.revokeObjectURL(image);
+      if (active.current) setPhotoError("This photo could not be opened. Try a JPEG, PNG or WebP.");
+    }
+    if (active.current) setBusy(false);
+  }
+
+  return { reference, photoError, busy, changePhoto, choosePhoto };
 }
 
-export function PresetComparison({ reference, values, curves, name, compact = false, active = true }) {
+export function PresetComparison({ reference, values, curves, name }) {
   const before = useRef(null);
   const after = useRef(null);
   const [split, setSplit] = useState(50);
   const { original, photo } = reference;
   useEffect(() => {
-    if (active) before.current.getContext("2d").putImageData(original, 0, 0);
-  }, [original, active]);
+    before.current.getContext("2d").putImageData(original, 0, 0);
+  }, [original]);
   useEffect(() => {
-    if (!active) return;
     const frame = requestAnimationFrame(() => {
       const context = after.current?.getContext("2d");
       if (!context) return;
@@ -100,7 +118,7 @@ export function PresetComparison({ reference, values, curves, name, compact = fa
       context.putImageData(result, 0, 0);
     });
     return () => cancelAnimationFrame(frame);
-  }, [original, values, curves, active]);
+  }, [original, values, curves]);
 
   function move(event) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -108,7 +126,7 @@ export function PresetComparison({ reference, values, curves, name, compact = fa
   }
 
   return <figure className="xmp-figure">
-    <div className="xmp-canvas" style={{ aspectRatio: compact ? "2 / 1" : original.width + " / " + original.height, "--split": split + "%" }}
+    <div className="xmp-canvas" style={{ aspectRatio: original.width + " / " + original.height, "--split": split + "%" }}
       onPointerDown={(event) => {
         if (event.button !== 0 || event.target.tagName === "INPUT") return;
         event.currentTarget.querySelector("input").focus({ preventScroll: true });
@@ -120,10 +138,10 @@ export function PresetComparison({ reference, values, curves, name, compact = fa
       <canvas className="xmp-before" ref={before} width={original.width} height={original.height} aria-label="Reference image before applying the preset" />
       <span className="xmp-compare-label">Before</span><span className="xmp-compare-label xmp-after-label">{name}</span>
       <span className="xmp-divider" aria-hidden="true" /><span className="xmp-handle" aria-hidden="true">↔</span>
-      <input type="range" min="0" max="100" value={split} aria-label={compact ? `Before and after divider for ${name}` : "Before and after divider"}
+      <input type="range" min="0" max="100" value={split} aria-label={"Before and after divider"}
         aria-valuetext={`${split}% before, ${100 - split}% with preset`} onChange={(event) => setSplit(Number(event.target.value))} />
     </div>
-    {!compact && <figcaption><PhotoCredit photo={photo} /></figcaption>}
+    <figcaption>{photo.author ? <PhotoCredit photo={photo} /> : "Your photo"}</figcaption>
   </figure>;
 }
 

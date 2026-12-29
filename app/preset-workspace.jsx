@@ -1,8 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { displayName } from "./api";
+import { TagEditor } from "./asset-dialog";
+import { SelectButton, SelectionBar } from "./collections";
 import { PresetComparison, readPresetAsset, usePresetReference } from "./preset-preview";
+import { SourceFacts } from "./rights";
+import { useWorkspace } from "./workspace-state";
 import { alteredXmp, basic, curveKeys, effects, gradeBalance, grading, identityCurve, isMonochrome, mixer, presence, supportedKeys } from "./xmp-settings";
 
 const readable = (key) => key.replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -31,7 +35,7 @@ function Inspector({ parsed, values, curves, raw, update, updateCurve }) {
     .sort(([left], [right]) => left.localeCompare(right));
   const adjustments = (fields) => fields.map((field) => <Adjustment key={field.key} field={field} values={values} update={update} />);
   return <aside className="xmp-inspector" aria-label="XMP preset inspector">
-    <header><h2>Preset inspector</h2><span>XMP</span></header>
+    <header><h2>Adjustments</h2></header>
     {parsed.cameraRaw ? <>
       <details open><summary>Basic adjustments</summary>
         <div className="xmp-settings">{adjustments(whiteBalance)}
@@ -56,7 +60,7 @@ function Inspector({ parsed, values, curves, raw, update, updateCurve }) {
               onChange={(event) => updateCurve(curve, points.map(([x, y], at) =>
                 [x, at === index ? Math.max(0, Math.min(255, Number(event.target.value))) : y]))} />
           </label>)}
-          <button type="button" className="quiet" disabled={points.some(([x]) => x === 128)}
+          <button type="button" className="button" disabled={points.some(([x]) => x === 128)}
             onClick={() => updateCurve(curve, [...points, [128, 128]].sort(([left], [right]) => left - right))}>Add midpoint</button>
         </div>
       </div></details>
@@ -87,7 +91,10 @@ export default function PresetWorkspace({ id }) {
   const [error, setError] = useState("");
   const [changes, setChanges] = useState({});
   const [curveChanges, setCurveChanges] = useState({});
-  const { reference, photoError, busy, changePhoto } = usePresetReference();
+  const { reference, photoError, busy, changePhoto, choosePhoto } = usePresetReference();
+  const { revision, refresh } = useWorkspace();
+  const [detail, setDetail] = useState(null);
+  const photo = useRef(null);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -103,11 +110,19 @@ export default function PresetWorkspace({ id }) {
     return () => abort.abort();
   }, [id]);
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/assets/" + encodeURIComponent(id)).then(async (response) => {
+      if (response.ok && active) setDetail(await response.json());
+    }).catch(() => { /* the preset request above reports the failure */ });
+    return () => { active = false; };
+  }, [id, revision]);
+
   const values = { ...preset?.parsed.values, ...changes };
   const curves = { ...preset?.parsed.curves, ...curveChanges };
   const edited = Object.keys(changes).length + Object.keys(curveChanges).length;
   const applied = Object.keys(values).some((key) => supportedKeys.has(key)) || Object.keys(curves).length > 0;
-  const name = preset?.asset.name.replace(/\.xmp$/i, "");
+  const name = preset && displayName(preset.asset);
 
   function exportFile() {
     const text = alteredXmp(preset.parsed.document, changes, curveChanges);
@@ -119,34 +134,44 @@ export default function PresetWorkspace({ id }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <main className="font-page preset-page">
-    <div className="font-page-nav"><Link className="quiet" href="/">← Library</Link><Link href="/" className="font-page-brand">Yadam</Link></div>
-    <div className="font-page-content">
-      {error ? <p role="status">{error}</p> : !preset ? <p role="status">Reading XMP…</p> : <>
-        <header className="xmp-header">
-          <div><h1>{name}</h1>{preset.asset.pack && <p>{preset.asset.pack}</p>}</div>
-          <div className="button-row">
-            <a className="quiet" href={"/api/download/" + id}>Original XMP</a>
-            <button type="button" className="primary" disabled={!edited} onClick={exportFile}>Export edited XMP</button>
-          </div>
-        </header>
-        <div className="xmp-layout">
-          <section aria-label="Preset comparison">
-            <div className="xmp-toolbar">
-              <button type="button" className="quiet" disabled={busy} onClick={changePhoto}>{busy ? "Loading photo…" : "Change photo"}</button>
-              {edited > 0 && <button type="button" className="quiet" onClick={() => { setChanges({}); setCurveChanges({}); }}>Reset edits</button>}
-            </div>
-            {photoError && <p role="status" className="xmp-note">{photoError}</p>}
-            {reference ? <PresetComparison reference={reference} values={values} curves={curves} name="With preset" /> :
-              <p className="xmp-placeholder" role="status">{busy ? "Preparing reference photo…" : "No reference photo loaded."}</p>}
-            <p className="xmp-note">{applied ? "Approximate sRGB preview. Camera profiles, masks, and unsupported settings are preserved in the XMP." :
-              "This file has no adjustments the browser can render. Its values are available in the inspector."}</p>
-          </section>
-          <Inspector parsed={preset.parsed} values={values} curves={curves} raw={preset.raw}
-            update={(update) => setChanges((current) => ({ ...current, ...update }))}
-            updateCurve={(key, points) => setCurveChanges((current) => ({ ...current, [key]: points }))} />
+  return <main className="page preset-page">
+    {error ? <p role="status">{error}</p> : !preset ? <p role="status">Loading…</p> : <>
+      <header className="title-row">
+        <h1>{name}</h1>
+        <div className="button-row">
+          <SelectButton item={preset.asset} name={name} />
+          <a className="button" href={"/api/download/" + id}>Download</a>
+          <button type="button" className="button solid" disabled={!edited} onClick={exportFile}>Export edited XMP</button>
         </div>
-      </>}
-    </div>
+      </header>
+      <div className="xmp-layout">
+        <section aria-label="Preset comparison">
+          {reference ? <PresetComparison reference={reference} values={values} curves={curves} name="With preset" /> :
+            <p className="xmp-placeholder" role="status">{busy ? "Loading photo…" : "No reference photo loaded."}</p>}
+          <div className="xmp-toolbar">
+            <p>{photoError || (applied ? "Approximate sRGB preview. Camera profiles, masks and unsupported settings stay in the XMP." :
+              "This file has no adjustments the browser can render. Its values are listed in the inspector.")}</p>
+            <div className="button-row">
+              {edited > 0 && <button type="button" className="button" onClick={() => { setChanges({}); setCurveChanges({}); }}>Reset edits</button>}
+              <button type="button" className="button" disabled={busy} onClick={changePhoto}>Change photo</button>
+              <button type="button" className="button" disabled={busy} onClick={() => photo.current.click()}>Use your photo</button>
+              <input ref={photo} type="file" accept="image/*" hidden onChange={(event) => {
+                const file = event.currentTarget.files[0];
+                event.currentTarget.value = "";
+                if (file) choosePhoto(file);
+              }} />
+            </div>
+          </div>
+        </section>
+        <Inspector parsed={preset.parsed} values={values} curves={curves} raw={preset.raw}
+          update={(update) => setChanges((current) => ({ ...current, ...update }))}
+          updateCurve={(key, points) => setCurveChanges((current) => ({ ...current, [key]: points }))} />
+      </div>
+      {detail && <section className="split"><h2>Source and rights</h2><div>
+        <SourceFacts source={detail.source} folder={detail.folder} path={detail.archivePath} collections={detail.collections} onSaved={refresh} />
+        <TagEditor key={detail.id} item={detail} onSaved={refresh} />
+      </div></section>}
+    </>}
+    <SelectionBar />
   </main>;
 }

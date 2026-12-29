@@ -1,4 +1,4 @@
-import { FamilyPage } from "../../library";
+import { FamilyPage } from "../../family-page";
 
 export default async function FontFamilyRoute({ params, searchParams }) {
   const { family } = await params;

@@ -1,1 +1,45 @@
-export { default } from "./library";
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { browseUrl, contentsLabel, mainGroups, otherCount } from "./api";
+import { CollectionDialog } from "./collections";
+import { RightsLabel } from "./rights";
+import { useWorkspace } from "./workspace-state";
+
+export default function Home() {
+  const { overview } = useWorkspace();
+  const [creating, setCreating] = useState(false);
+  const types = [...mainGroups.map((group) => [group, overview.groups[group] ?? 0]), ["Files", otherCount(overview.groups)]]
+    .filter(([, count]) => count > 0);
+
+  return <main className="page home">
+    <h1 className="visually-hidden">Yadam library</h1>
+    {overview.error && <p role="status">{overview.error}</p>}
+    {overview.ready && !types.length && !overview.error && <section className="home-empty">
+      <p className="display">Nothing here yet.</p>
+      <p>Drop a ZIP of fonts or presets anywhere on this page.</p>
+      <button type="button" className="button solid" onClick={() => window.dispatchEvent(new Event("yadam:add"))}>Add assets</button>
+    </section>}
+    <ul className="type-index">
+      {types.map(([group, count]) => <li key={group}><Link href={browseUrl({ group })}>
+        <span>{group}</span><small>{count.toLocaleString("en")}</small></Link></li>)}
+    </ul>
+    {overview.sources.length > 0 && <section className="home-section" aria-labelledby="sources">
+      <h2 id="sources">Sources</h2>
+      <ul className="table">{overview.sources.map((source) => <li key={source.id}>
+        <Link href={browseUrl({ source: source.id })}>
+          <strong>{source.name}</strong><span>{contentsLabel(source.groups)}</span><RightsLabel {...source.rights} />
+        </Link></li>)}</ul>
+    </section>}
+    {overview.ready && types.length > 0 && <section className="home-section" aria-labelledby="collections">
+      <h2 id="collections">Collections</h2>
+      <div>
+        <ul className="table">{overview.collections.map((entry) => <li key={entry.id}>
+          <Link href={browseUrl({ collection: entry.id })}><strong>{entry.name}</strong><span>{entry.description}</span><span>{entry.count}</span></Link></li>)}</ul>
+        <button type="button" className="button" onClick={() => setCreating(true)}>New collection</button>
+      </div>
+    </section>}
+    {creating && <CollectionDialog refs={[]} onClose={() => setCreating(false)} />}
+  </main>;
+}

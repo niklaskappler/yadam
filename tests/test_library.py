@@ -52,18 +52,20 @@ class LibraryTest(unittest.TestCase):
         original = buffer.getvalue()
         key, added = self.library.add(io.BytesIO(original), len(original), "Foundry/Example.zip")
         self.assertTrue(added)
-        result = self.library.browse({"q": ["example"], "group": ["Fonts"], "collection": ["Rounded"]})
+        result = self.library.browse({"q": ["example"], "group": ["Fonts"], "tag": ["Rounded"]})
         self.assertEqual(result["matches"], 1)
         item = result["items"][0]
         self.assertIn("Monospace", item["tags"])
         detail = self.library.detail(item["id"])
-        self.assertEqual(detail["rightsFiles"][0]["name"], "LICENSE.txt")
-        self.library.edit(item["id"], {"source": "https://example.com/pack", "tags": "Favorites", "notes": "Purchased"})
+        self.assertEqual(detail["source"]["bundled"][0]["name"], "LICENSE.txt")
+        self.assertEqual(detail["source"]["original"]["name"], "Example.zip")
+        self.library.edit(item["id"], {"tags": ["Favorites"]})
+        self.library.edit_source(key, {"url": "https://example.com/pack", "notes": "Purchased"})
         _, added = self.library.add(io.BytesIO(original), len(original), "Uploads/Example.zip")
         self.assertFalse(added)
         restored = Library(self.library.archive, self.library.inbox)
-        self.assertEqual(restored.detail(item["id"])["source"], "https://example.com/pack")
-        self.assertEqual(len(restored.detail(key)["origins"]), 2)
+        self.assertEqual(restored.detail(item["id"])["source"]["url"], "https://example.com/pack")
+        self.assertEqual(len(restored.packs[key]["origins"]), 2)
         with restored.open(key) as stream:
             self.assertEqual(stream.read(), original)
         with restored.open(item["id"]) as stream:
@@ -86,43 +88,117 @@ class LibraryTest(unittest.TestCase):
         older, _ = self.library.add(io.BytesIO(b"first"), 5, path)
         newer, _ = self.library.add(io.BytesIO(b"second"), 6, path)
         self.library.add(io.BytesIO(b"second"), 6, path)
-        self.assertEqual(self.library.detail(older)["archivePaths"], ["Files/" + path])
+        self.assertEqual(self.library.detail(older)["archivePath"], "Files/" + path)
         versions = list((self.library.archive / "Files/Fonts/Example").iterdir())
         self.assertEqual(sorted(file.read_bytes() for file in versions), [b"first", b"second"])
-        self.assertEqual(len(self.library.detail(newer)["archivePaths"]), 1)
+        self.assertEqual(len(self.library.packs[newer]["placements"]), 1)
         with self.assertRaises(ValueError):
             self.library.add(io.BytesIO(b"outside"), 7, "../outside.txt")
 
-    def test_folder_browsing_includes_descendants_and_pack_contents(self):
+    def add_zip(self, name, files):
         source = io.BytesIO()
         with ZipFile(source, "w") as archive:
-            archive.writestr("Artwork/example.svg", "<svg/>")
-        original = source.getvalue()
-        self.library.add(io.BytesIO(original), len(original), "Work/Posters/Example.zip")
-        self.library.add(io.BytesIO(b"loose"), 5, "Work/Portfolio/notes.txt")
-        self.library.add(io.BytesIO(b"outside"), 7, "Workshop/unrelated.txt")
-        view = self.library.browse({"folder": ["Work/Posters"]})
-        self.assertEqual(view["folders"], ["Work", "Work/Portfolio", "Work/Posters", "Workshop"])
-        self.assertEqual({item["name"] for item in view["items"]}, {"Example.zip", "example.svg"})
-        self.assertEqual({item["location"] for item in view["items"]}, {"Work/Posters"})
-        self.assertEqual(self.library.browse({"folder": ["Work"]})["matches"], 3)
+            for path, content in files.items():
+                archive.writestr(path, content)
+        data = source.getvalue()
+        return self.library.add(io.BytesIO(data), len(data), name)[0], data
 
-    def test_preset_collections_follow_zip_and_source_folder(self):
-        source = io.BytesIO()
-        with ZipFile(source, "w") as archive:
-            archive.writestr("a.xmp", "<xmp/>")
-            archive.writestr("nested/b.xmp", "<xmp/>")
-            archive.writestr("license.txt", "license")
-        original = source.getvalue()
-        key, _ = self.library.add(io.BytesIO(original), len(original), "Looks/Film.zip")
-        self.library.add(io.BytesIO(b"loose"), 5, "Looks/Studio/portrait.xmp")
-        presets = self.library.browse({"group": ["Presets"]})
-        self.assertEqual([(entry["name"], entry["count"]) for entry in presets["presetCollections"]],
-                         [("Film", 2), ("Looks/Studio", 1)])
-        pack = self.library.browse({"presetCollection": ["zip:" + key]})
-        self.assertEqual({item["name"] for item in pack["items"]}, {"a.xmp", "b.xmp"})
-        folder = self.library.browse({"presetCollection": ["folder:Looks/Studio"]})
-        self.assertEqual([item["name"] for item in folder["items"]], ["portrait.xmp"])
+    def github_pack(self):
+        return self.add_zip("looks-main.zip", {
+            "looks-main/README.md": "Get it at https://github.com/someone/looks and https://github.com/other/tool",
+            "looks-main/LICENSE": "Creative Commons Attribution 4.0 International",
+            "looks-main/presets/Leica/Color/M9.xmp": "<xmp/>",
+            "looks-main/presets/Leica/Mono.xmp": "<mono/>",
+            "looks-main/presets/Kodak/Gold.xmp": "<gold/>",
+        })
+
+    def test_github_zip_becomes_a_named_source_with_tidy_folders(self):
+        key, data = self.github_pack()
+        source = self.library.source(key)
+        self.assertEqual(source["name"], "someone/looks")
+        self.assertEqual(source["url"], "https://github.com/someone/looks")
+        self.assertEqual((source["detected"]["license"], source["detected"]["file"]), ("CC BY 4.0", "LICENSE"))
+        self.assertEqual(source["rights"], {})
+        self.assertEqual({item["name"] for item in source["bundled"]}, {"README.md", "LICENSE"})
+        view = self.library.browse({"source": [key], "group": ["Presets"]})
+        self.assertEqual([entry["path"] for entry in view["folders"]], ["Kodak", "Leica", "Leica/Color"])
+        leica = self.library.browse({"source": [key], "group": ["Presets"], "folder": ["Leica"]})
+        self.assertEqual({item["name"] for item in leica["items"]}, {"M9.xmp", "Mono.xmp"})
+        base = self.library.archive / "Assets/Presets/someone/looks"
+        self.assertEqual((base / "Leica/Color/M9.xmp").read_text(), "<xmp/>")
+        original = self.library.archive / "Files/looks-main.zip"
+        self.assertEqual(original.read_bytes(), data)
+        self.assertFalse(original.stat().st_mode & 0o222)
+
+    def test_renaming_a_source_moves_its_extracted_files(self):
+        key, _ = self.github_pack()
+        self.library.edit_source(key, {"name": "Studio/Film"})
+        assets = self.library.archive / "Assets/Presets"
+        self.assertTrue((assets / "Studio/Film/Leica/Color/M9.xmp").is_file())
+        self.assertFalse((assets / "someone").exists())
+
+    def test_extraction_stays_inside_the_archive_and_keeps_other_files(self):
+        key, _ = self.add_zip("Bad.zip", {"../../escape.xmp": "<a/>", "ok/fine.xmp": "<b/>"})
+        for path in self.library.packs[key]["extracted"].values():
+            self.assertTrue((self.library.archive / path).resolve().is_relative_to(self.library.archive / "Assets"))
+        self.assertFalse((self.library.archive.parent / "escape.xmp").exists())
+        self.add_zip("One/Same.zip", {"a.xmp": "<one/>"})
+        self.add_zip("Two/Same.zip", {"a.xmp": "<two/>"})
+        contents = {path.read_text() for path in (self.library.archive / "Assets/Presets/Same").iterdir()}
+        self.assertEqual(contents, {"<one/>", "<two/>"})
+
+    def test_rights_are_validated_and_link_documents(self):
+        key, _ = self.github_pack()
+        receipt, _ = self.library.add(io.BytesIO(b"paid"), 4, "Rights/receipt.pdf")
+        self.library.edit_source(key, {"rights": {"usage": "commercial", "license": "CC BY 4.0", "expires": "2030-01-31"},
+                                       "documents": [receipt], "usedIn": ["Poster"]})
+        source = Library(self.library.archive, self.library.inbox).source(key)
+        self.assertEqual(source["rights"]["usage"], "commercial")
+        self.assertEqual(source["documents"][0]["name"], "receipt.pdf")
+        self.assertEqual(source["usedIn"], ["Poster"])
+        view = self.library.browse({"usage": ["commercial"]})
+        self.assertEqual((view["matches"], view["usages"]), (5, {"commercial": 5, "none": 1}))
+        for rights in ({"usage": "anything"}, {"usage": "", "url": "javascript:1"}, {"usage": "", "expires": "soon"}):
+            with self.assertRaises(ValueError):
+                self.library.edit_source(key, {"rights": rights})
+
+    def test_collections_mix_sources_and_font_families(self):
+        key, _ = self.github_pack()
+        preset = self.library.browse({"q": ["m9"]})["items"][0]["id"]
+        font = named_font("Example Sans", "Regular")
+        self.library.add(io.BytesIO(font), len(font), "a.otf")
+        collection = self.library.add_collection({"name": "Campaign", "add": [preset]})
+        self.library.edit_collection(collection, {"add": ["family:examplesans"]})
+        self.assertEqual(self.library.browse({"collection": [collection]})["matches"], 2)
+        self.assertEqual(self.library.detail(preset)["collections"][0]["name"], "Campaign")
+        restored = Library(self.library.archive, self.library.inbox)
+        restored.edit_collection(collection, {"remove": [preset]})
+        self.assertEqual(restored.browse({"collection": [collection]})["matches"], 1)
+        with self.assertRaises(ValueError):
+            restored.add_collection({"name": "campaign"})
+        restored.delete_collection(collection)
+        self.assertEqual(restored.overview()["collections"], [])
+        self.assertIn(key, restored.packs)
+
+    def test_loose_folder_is_one_source_and_new_files_inherit_its_rights(self):
+        self.library.add(io.BytesIO(b"one"), 3, "Shoot/Day 1/a.jpg")
+        self.library.edit_source("folder:Shoot", {"rights": {"usage": "personal"}})
+        self.library.add(io.BytesIO(b"two"), 3, "Shoot/Day 2/b.jpg")
+        view = self.library.browse({"source": ["folder:Shoot"]})
+        self.assertEqual([entry["path"] for entry in view["folders"]], ["Day 1", "Day 2"])
+        self.assertEqual({item["usage"] for item in view["items"]}, {"personal"})
+
+    def test_prepare_upgrades_packs_from_earlier_versions(self):
+        key, _ = self.github_pack()
+        manifest = self.library.directory(key) / "metadata.json"
+        pack = json.loads(manifest.read_text())
+        for field in ("name", "detected", "extracted", "added"):
+            del pack[field]
+        manifest.write_text(json.dumps({**pack, "source": ""}))
+        library = Library(self.library.archive, self.library.inbox)
+        library.prepare()
+        self.assertEqual(library.source(key)["name"], "someone/looks")
+        self.assertEqual(len(library.packs[key]["extracted"]), 3)
 
     def test_inbox_and_incomplete_upload(self):
         source = self.library.inbox / "project"
@@ -133,14 +209,14 @@ class LibraryTest(unittest.TestCase):
         self.scan_inbox()
         self.assertEqual(self.library.scan_state["added"], 1)
         result = self.library.browse({"group": ["Adobe"]})
-        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["matches"], 1)
         self.assertEqual(result["items"][0]["name"], "brochure.indd")
 
     def test_invalid_archive_is_preserved(self):
         data = b"not a ZIP"
         key, added = self.library.add(io.BytesIO(data), len(data), "broken.zip")
         self.assertTrue(added)
-        self.assertTrue(self.library.detail(key)["warning"])
+        self.assertTrue(self.library.detail(key)["source"]["warning"])
         with self.library.open(key) as stream:
             self.assertEqual(stream.read(), data)
 
@@ -185,7 +261,7 @@ class LibraryTest(unittest.TestCase):
         self.assertNotIn("fontDetails", found[0])
         self.assertEqual(library.detail(found[0]["id"])["fontDetails"],
                          {"Designer": "Example Designer", "License": "Example license"})
-        self.assertEqual(library.browse({"group": ["Fonts"], "pack": [key]})["matches"], 4)
+        self.assertEqual(library.browse({"group": ["Fonts"], "source": [key]})["matches"], 2)
 
 
 if __name__ == "__main__":
