@@ -1,0 +1,9 @@
+/library/
+/input/*
+!/input/.gitkeep
+__pycache__/
+/node_modules/
+/.next/
+.env*.local
+/.playwright-mcp/
+.DS_Store

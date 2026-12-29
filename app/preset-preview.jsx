@@ -1,0 +1,129 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { PhotoCredit } from "./photo-credit";
+import { renderPreset } from "./preset-render";
+import { livePhoto, photos } from "./specimen-photos";
+import { readXmp } from "./xmp-settings";
+
+const maxXmp = 2 * 1024 * 1024;
+
+export async function readPresetAsset(asset, signal) {
+  if (asset.ext !== "xmp" || asset.locked) throw new Error("This file is not an accessible XMP.");
+  if (asset.size > maxXmp) throw new Error("This XMP is too large to preview.");
+  const original = await fetch("/api/download/" + encodeURIComponent(asset.id), { signal });
+  if (!original.ok) throw new Error("The XMP file could not be opened.");
+  const bytes = await original.arrayBuffer();
+  const octets = new Uint8Array(bytes);
+  const encoding = octets[0] === 255 && octets[1] === 254 ? "utf-16le" :
+    octets[0] === 254 && octets[1] === 255 ? "utf-16be" : "utf-8";
+  const raw = new TextDecoder(encoding).decode(bytes);
+  return { asset, raw, parsed: readXmp(raw) };
+}
+
+async function loadReference(photo, maxEdge) {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.src = photo.image;
+  await img.decode();
+  const scratch = document.createElement("canvas");
+  const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+  scratch.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  scratch.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const drawing = scratch.getContext("2d", { willReadFrequently: true });
+  drawing.drawImage(img, 0, 0, scratch.width, scratch.height);
+  return { photo, original: drawing.getImageData(0, 0, scratch.width, scratch.height) };
+}
+
+export function usePresetReference(maxEdge = 960) {
+  const [reference, setReference] = useState(null);
+  const [photoError, setPhotoError] = useState("");
+  const [busy, setBusy] = useState(true);
+  const deck = useRef([]);
+  const liveSeen = useRef([]);
+  const active = useRef(false);
+
+  function takeLocalPhoto(previous) {
+    if (!deck.current.length) deck.current = photos.filter((photo) => photo.image !== previous);
+    const index = Math.floor(Math.random() * deck.current.length);
+    return deck.current.splice(index, 1)[0];
+  }
+
+  useEffect(() => {
+    let current = true;
+    active.current = true;
+    loadReference(takeLocalPhoto(), maxEdge).then((next) => {
+      if (current) { setReference(next); setBusy(false); }
+    }).catch(() => {
+      if (current) { setPhotoError("The reference photo could not be opened. Try another."); setBusy(false); }
+    });
+    return () => { current = false; active.current = false; };
+  }, [maxEdge]);
+
+  async function changePhoto() {
+    setBusy(true);
+    setPhotoError("");
+    try {
+      const photo = await livePhoto(liveSeen.current);
+      let next;
+      if (photo) {
+        liveSeen.current = [...liveSeen.current, photo.id].slice(-256);
+        try { next = await loadReference(photo, maxEdge); } catch { /* use the local deck if the photo cannot be decoded */ }
+      }
+      next ||= await loadReference(takeLocalPhoto(reference?.photo.image), maxEdge);
+      if (active.current) setReference(next);
+    } catch {
+      if (active.current) setPhotoError("The next photo could not be opened. Try again.");
+    } finally {
+      if (active.current) setBusy(false);
+    }
+  }
+
+  return { reference, photoError, busy, changePhoto };
+}
+
+export function PresetComparison({ reference, values, curves, name, compact = false, active = true }) {
+  const before = useRef(null);
+  const after = useRef(null);
+  const [split, setSplit] = useState(50);
+  const { original, photo } = reference;
+  useEffect(() => {
+    if (active) before.current.getContext("2d").putImageData(original, 0, 0);
+  }, [original, active]);
+  useEffect(() => {
+    if (!active) return;
+    const frame = requestAnimationFrame(() => {
+      const context = after.current?.getContext("2d");
+      if (!context) return;
+      const result = context.createImageData(original.width, original.height);
+      renderPreset(original.data, result.data, original.width, values, curves);
+      context.putImageData(result, 0, 0);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [original, values, curves, active]);
+
+  function move(event) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setSplit(Math.round(Math.min(100, Math.max(0, (event.clientX - bounds.left) / bounds.width * 100))));
+  }
+
+  return <figure className="xmp-figure">
+    <div className="xmp-canvas" style={{ aspectRatio: compact ? "2 / 1" : original.width + " / " + original.height, "--split": split + "%" }}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || event.target.tagName === "INPUT") return;
+        event.currentTarget.querySelector("input").focus({ preventScroll: true });
+        event.currentTarget.setPointerCapture(event.pointerId);
+        move(event);
+      }}
+      onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}>
+      <canvas ref={after} width={original.width} height={original.height} aria-label="Reference image with preset applied" />
+      <canvas className="xmp-before" ref={before} width={original.width} height={original.height} aria-label="Reference image before applying the preset" />
+      <span className="xmp-compare-label">Before</span><span className="xmp-compare-label xmp-after-label">{name}</span>
+      <span className="xmp-divider" aria-hidden="true" /><span className="xmp-handle" aria-hidden="true">↔</span>
+      <input type="range" min="0" max="100" value={split} aria-label={compact ? `Before and after divider for ${name}` : "Before and after divider"}
+        aria-valuetext={`${split}% before, ${100 - split}% with preset`} onChange={(event) => setSplit(Number(event.target.value))} />
+    </div>
+    {!compact && <figcaption><PhotoCredit photo={photo} /></figcaption>}
+  </figure>;
+}
+

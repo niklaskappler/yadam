@@ -1,0 +1,17 @@
+{
+  "name": "yadam",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/run-local.mjs dev",
+    "build": "next build",
+    "start": "node scripts/run-local.mjs start",
+    "test": "python3 -m unittest discover -s tests && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.3",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  }
+}
