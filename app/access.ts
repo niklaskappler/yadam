@@ -1,7 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-
-const digest = (value: string) => createHash("sha256").update(value).digest();
 
 // Other websites can point a name of their own at this server, but never an IP address. So only names need to be listed.
 function isKnownHost(host: string) {
@@ -26,9 +24,11 @@ function hasPassword(request: Request) {
   if (!password) return true;
   const [scheme, value = ""] = (request.headers.get("authorization") ?? "").split(" ");
   if (scheme.toLowerCase() !== "basic") return false;
-  const given = Buffer.from(value, "base64").toString("utf8");
+  const given = Buffer.from(value, "base64");
+  const expected = Buffer.from(password);
   // Any user name works, since there is one shared library.
-  return timingSafeEqual(digest(given.slice(given.indexOf(":") + 1)), digest(password));
+  const entered = given.subarray(given.indexOf(":") + 1);
+  return entered.length === expected.length && timingSafeEqual(entered, expected);
 }
 
 // Returns the response for a request that must not go through, or null.

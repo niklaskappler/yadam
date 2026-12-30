@@ -22,7 +22,8 @@ test("a password protects everything once it is set", () => {
   const host = "localhost";
   process.env.YADAM_PASSWORD = "pä:ss";
   assert.equal(status({ host }), 401);
-  assert.equal(status({ host, ...login("wrong") }), 401);
+  for (const wrong of ["", "wrong", "pä:sS", "pä:ss ", "pä:s"]) assert.equal(status({ host, ...login(wrong) }), 401, wrong);
+  for (const authorization of ["Basic", "Basic !", "Bearer x"]) assert.equal(status({ host, authorization }), 401, authorization);
   assert.equal(status({ host, ...login("pä:ss") }), 200);
   assert.equal(status({ host, ...login("pä:ss"), origin: "https://evil.example" }), 403);
   delete process.env.YADAM_PASSWORD;
