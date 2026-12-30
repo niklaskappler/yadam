@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zipfile import BadZipFile
 
 from .archives import CHUNK
+from .designs import cover_type
 from .fields import as_url, text
 from .formats import MIME
 
@@ -143,6 +144,10 @@ class Handler(BaseHTTPRequestHandler):
         _, _, item = library.get(asset_id)
         if item.get("locked") or (not download and not item["preview"]):
             self.json({"error": "Open the original pack to access this file."}, 404)
+            return
+        if item.get("cover") and not download:
+            data = library.cover(asset_id)
+            self.response(200, data, cover_type(data))
             return
         size = item["size"]
         first, last = 0, size - 1

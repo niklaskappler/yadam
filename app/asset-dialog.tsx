@@ -46,6 +46,7 @@ function Stage({ item }: { item: AssetDetail }) {
   if (item.preview === "audio") return <audio key={item.id} src={url} controls />;
   if (readable.has(item.ext) && item.size < 512 * 1024) return <TextPreview item={item} />;
   if (item.companion) return <img key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
+  if (item.group === "Design") return <p>This file has no preview inside. Download it to open it in its app.</p>;
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
 
@@ -71,7 +72,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
   const current = detail?.id === item.id ? detail : null;
   return <Dialog title={displayName(item)} onClose={onClose} className="asset-dialog">
     <div className="asset-layout">
-      <div className={`asset-stage asset-${item.preview || "file"}`}>{current && <Stage item={current} />}
+      <div className={`asset-stage asset-${item.group === "Design" ? "design" : item.preview || "file"}`}>{current && <Stage item={current} />}
         <div className="asset-steps"><button type="button" aria-label="Previous asset" onClick={() => onMove(-1)}>←</button>
           <button type="button" aria-label="Next asset" onClick={() => onMove(1)}>→</button></div></div>
       <aside>

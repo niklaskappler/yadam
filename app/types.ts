@@ -1,7 +1,7 @@
 // What the archive service answers. tests/contract.test.ts compares these types with real responses.
 
-export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Video" | "Audio";
-export type Group = MainGroup | "Adobe" | "Design" | "Documents" | "Templates" | "Archives" | "Other";
+export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "Video" | "Audio";
+export type Group = MainGroup | "Adobe" | "Documents" | "Links" | "Templates" | "Archives" | "Other";
 export type Preview = "" | "image" | "video" | "audio" | "font" | "pdf";
 export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
 export type Counts = Partial<Record<Group, number>>;

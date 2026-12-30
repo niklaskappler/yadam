@@ -42,6 +42,15 @@ class ApiTest(LibraryCase):
         self.assertEqual(response[0], status, response[2])
         return json.loads(response[2])
 
+    def test_design_files_answer_with_the_picture_inside(self):
+        picture = b"\x89PNG\r\n\x1a\nexample"
+        key, data = self.add_zip("App.fig", {"canvas.fig": "fig-kiwi", "thumbnail.png": picture})
+        code, headers, body = self.request("GET", "/preview/" + key)
+        self.assertEqual((code, headers["Content-Type"], body), (200, "image/png", picture))
+        self.assertEqual(self.request("GET", "/download/" + key)[2], data)
+        empty, _ = self.add_zip("Empty.xd", {"manifest": "{}"})
+        self.assertEqual(self.request("GET", "/preview/" + empty)[0], 404)
+
     def test_uploads_can_be_browsed_edited_and_downloaded(self):
         key = self.upload("Mine/Größe.svg", b"<svg/>")["id"]
         again = self.upload("Mine/Größe.svg", b"<svg/>", 200)

@@ -33,7 +33,7 @@ const kindOf = (item: Item): Kind => {
   if (item.family) return "font";
   if (item.set) return "pack";
   if (isPreset(item)) return "preset";
-  if (["Images", "Vectors", "Video"].includes(item.group) && ["image", "video"].includes(item.preview)) return "media";
+  if (["Images", "Vectors", "Design", "Video"].includes(item.group) && ["image", "video"].includes(item.preview)) return "media";
   return "file";
 };
 const listClass = { font: "font-cards", pack: "pack-grid", preset: "preset-grid", media: "media-grid", file: "file-lines" };
