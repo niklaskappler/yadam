@@ -17,13 +17,17 @@ from threading import Lock, Thread
 from uuid import uuid4
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zipfile import BadZipFile, ZipFile
+from zlib import crc32
 
+from archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
+from duplicates import Duplicates, needs_context
 from font_names import family_key, font_identity
+from presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 
 ROOT = Path(__file__).resolve().parent
-CHUNK = 1024 * 1024
 PAGE_SIZE = 48
+MAX_DUPLICATES = 500
 MAX_PREVIEW = 128 * CHUNK
 MAX_FONT = 16 * CHUNK
 
@@ -156,12 +160,14 @@ class Library:
         self.archive = archive = archive.resolve()
         self.inbox = inbox = inbox.resolve()
         archive.mkdir(parents=True, exist_ok=True)
+        (archive / ".yadam").mkdir(exist_ok=True)
         inbox.mkdir(parents=True, exist_ok=True)
         if archive == inbox or archive in inbox.parents or inbox in archive.parents:
             raise ValueError("The archive and input folder must be separate, non-nested locations.")
         self.lock = Lock()
         self.extract_lock = Lock()
         self.packs = {}
+        self.duplicates = Duplicates(self)
         self.collections_file = archive / ".yadam" / "collections.json"
         self.collections = {}
         if self.collections_file.exists():
@@ -194,6 +200,16 @@ class Library:
         return next((path for path in placements if path.is_file()
                      and path.resolve().is_relative_to(self.archive / "Files")), legacy)
 
+    def contents(self, key, pack):
+        """The files of an archive. RAR and 7z are read from a ZIP copy, which is made again if it is missing."""
+        original = self.original(key, pack)
+        if pack["root"]["ext"] not in CONVERTED:
+            return ZipFile(original)
+        copy = self.directory(key) / "contents.zip"
+        if not copy.is_file():
+            convert(original, copy)
+        return ZipFile(copy)
+
     def describe_existing_fonts(self, key, pack):
         root = pack["root"]
         original = self.original(key, pack)
@@ -207,7 +223,7 @@ class Library:
             describe_font(item)
         if missing:
             with suppress(OSError, BadZipFile):
-                with ZipFile(original) as archive:
+                with self.contents(key, pack) as archive:
                     entries = archive.infolist()
                     for item in missing:
                         if item.get("locked") or not 0 < item["size"] <= MAX_FONT:
@@ -276,7 +292,14 @@ class Library:
         return {**pack, "origins": list(dict.fromkeys([*pack["origins"], relative])),
                 "placements": {**placements, relative: destination.relative_to(self.archive).as_posix()}}
 
-    def add(self, source, length, path, url=""):
+    def places(self, asset_ids):
+        """Where assets are, to tell the user what a duplicate matches."""
+        wanted = set(asset_ids)
+        return {item["id"]: {"source": source["id"], "name": source["name"], "folder": folder, "file": item["name"]}
+                for source, _, _, item, folder in self.entries()[1] if item["id"] in wanted}
+
+    def add(self, source, length, path, url="", keep=False):
+        """Archive a file. A loose asset that is already in the library is not stored again, unless asked to keep it."""
         path = import_path(path)
         name = name_only(path)
         with tempfile.TemporaryDirectory(prefix=".import-", dir=self.archive) as staged:
@@ -284,6 +307,7 @@ class Library:
             original = stage / "original" / name
             original.parent.mkdir()
             digest = sha256()
+            checksum = 0
             with original.open("wb") as target:
                 remaining = length
                 while remaining:
@@ -291,6 +315,7 @@ class Library:
                     if not data:
                         raise ValueError("The file ended before its reported size.")
                     digest.update(data)
+                    checksum = crc32(data, checksum)
                     target.write(data)
                     remaining -= len(data)
             key = digest.hexdigest()
@@ -298,9 +323,19 @@ class Library:
                 if sha256_file(copy) != key:
                     raise OSError("The archive copy failed verification.")
             root = asset(key, name, length, "", str(PurePosixPath(path).parent))
+            if not keep and root["ext"] not in READABLE:
+                with self.lock:
+                    known = self.packs.get(key)
+                if known and not needs_context(root) and self.original(key, known).is_file():
+                    return key, False
+                if not known and (twin := self.duplicates.twin(root, checksum, path)):
+                    return twin, False
             if root["group"] == "Fonts":
                 with original.open("rb") as stream:
                     describe_font(root, stream)
+            if undescribed(root):
+                with original.open("rb") as stream:
+                    describe_preset(root, stream)
             if root["ext"] == "webloc" and length <= 64 * 1024 and not url:
                 with suppress(ValueError, OSError, TypeError, AttributeError, OverflowError):
                     link = plistlib.loads(original.read_bytes())
@@ -310,29 +345,16 @@ class Library:
             pack = {"root": root, "origins": [path], "source": url, "notes": "",
                     "tags": [], "edits": {}, "members": [], "warning": "",
                     "added": datetime.now(timezone.utc).isoformat()}
-            if root["ext"] == "zip":
+            copy = stage / "contents.zip"
+            if root["ext"] in READABLE:
                 try:
-                    with ZipFile(original) as archive:
-                        for index, info in enumerate(archive.infolist()):
-                            entry = info.filename
-                            if info.is_dir() or not name_only(entry) or entry.startswith("__MACOSX/") or name_only(entry).startswith("."):
-                                continue
-                            item = asset(f"{key}~{index}", entry, info.file_size, name, Path(path).stem)
-                            if item["group"] == "Fonts":
-                                describe_font(item)
-                            if info.flag_bits & 1:
-                                item["locked"] = True
-                                item["preview"] = ""
-                            elif item["group"] == "Fonts" and 0 < info.file_size <= MAX_FONT:
-                                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError):
-                                    with archive.open(info) as stream:
-                                        describe_font(item, stream)
-                            if info.file_size > MAX_PREVIEW:
-                                item["preview"] = ""
-                            pack["members"].append(item)
-                        pack = identify(pack, archive)
-                except (BadZipFile, ValueError, NotImplementedError):
-                    pack["warning"] = "This ZIP was archived, but its directory could not be read."
+                    if root["ext"] in CONVERTED:
+                        convert(original, copy)
+                    with ZipFile(copy if copy.is_file() else original) as archive:
+                        pack = self.read_members(pack, archive)
+                except (BadZipFile, ValueError, NotImplementedError) as error:
+                    pack["warning"] = "This archive was stored, but its contents could not be read." + (
+                        f" {error}" if root["ext"] in CONVERTED else "")
             with self.lock:
                 prior = self.packs.get(key)
                 if prior is None and not pack["members"] and "/" in path:
@@ -342,22 +364,86 @@ class Library:
                     pack.update({field: sibling[field] for field in ("name", "rights", "usedIn", "documents", "notes", "tags")
                                  if field in sibling}, source=url or sibling.get("source", ""))
                 updated = self.store_original(original, path, key, prior or pack)
+                if copy.is_file() and not (self.directory(key) / "contents.zip").exists():
+                    self.directory(key).mkdir(parents=True, exist_ok=True)
+                    copy.replace(self.directory(key) / "contents.zip")
                 if updated is not prior:
                     self.save(key, updated)
         self.extract(key)
         return key, prior is None
+
+    def read_members(self, pack, archive):
+        key, name = pack["root"]["id"], pack["root"]["name"]
+        members = []
+        for index, info in enumerate(archive.infolist()):
+            entry = info.filename
+            if info.is_dir() or not name_only(entry) or "__MACOSX" in entry.split("/") or name_only(entry).startswith("."):
+                continue
+            item = asset(f"{key}~{index}", entry, info.file_size, name, PurePosixPath(name).stem)
+            if item["group"] == "Fonts":
+                describe_font(item)
+            if info.flag_bits & 1:
+                item["locked"] = True
+                item["preview"] = ""
+            elif item["group"] == "Fonts" and 0 < info.file_size <= MAX_FONT:
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError):
+                    with archive.open(info) as stream:
+                        describe_font(item, stream)
+            if info.file_size > MAX_PREVIEW:
+                item["preview"] = ""
+            members.append(item)
+        self.describe_presets(members, archive)
+        return identify({**pack, "members": members}, archive)
+
+    def describe_presets(self, members, archive):
+        entries = archive.infolist()
+        for item in members:
+            if not undescribed(item):
+                continue
+            describe_preset(item, None)
+            if not item.get("locked"):
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
+                    with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
+                        describe_preset(item, stream)
+
+    def prepare_presets(self, key, pack):
+        """Describe presets that were imported before Yadam read their contents."""
+        items = pack["members"] or [pack["root"]]
+        if not any(map(undescribed, items)):
+            return
+        items = [dict(item) for item in items]
+        original = self.original(key, pack)
+        if pack["members"]:
+            with self.contents(key, pack) as archive:
+                self.describe_presets(items, archive)
+        else:
+            with original.open("rb") as stream:
+                describe_preset(items[0], stream)
+        with self.lock:
+            self.save(key, {**self.packs[key], **({"members": items} if pack["members"] else {"root": items[0]})})
 
     def prepare(self):
         """Bring packs from earlier versions up to date: names, read-only originals, extracted files."""
         with self.lock:
             packs = list(self.packs.items())
         for key, pack in packs:
+            try:
+                if pack["root"]["ext"] in CONVERTED and not pack["members"]:
+                    # Imported before Yadam could read this format.
+                    with self.contents(key, pack) as archive:
+                        found = self.read_members({**pack, "warning": ""}, archive)
+                    with self.lock:
+                        pack = {**self.packs[key], **{field: found[field] for field in ("members", "name", "source", "detected", "warning")}}
+                        self.save(key, pack)
+                self.prepare_presets(key, pack)
+            except (OSError, ValueError, BadZipFile) as error:
+                print(f"Could not read {pack['root']['name']}: {error}", flush=True)
             if not pack["members"] or "extracted" in pack:
                 continue
             original = self.original(key, pack)
             try:
                 if "name" not in pack:
-                    with ZipFile(original) as archive:
+                    with self.contents(key, pack) as archive:
                         found = identify(pack, archive)
                     with self.lock:
                         self.save(key, {**self.packs[key], **{field: found[field] for field in ("name", "source", "detected")}})
@@ -385,7 +471,7 @@ class Library:
             if missing > shutil.disk_usage(self.archive).free:
                 raise OSError("There is not enough free space to extract this pack.")
             base = self.archive / "Assets"
-            with ZipFile(self.original(key, pack)) as archive:
+            with self.contents(key, pack) as archive:
                 entries = archive.infolist()
                 for item in wanted:
                     if item["group"] == "Fonts":
@@ -407,7 +493,8 @@ class Library:
                                 with archive.open(entries[int(item["id"].partition("~")[2])]) as source:
                                     shutil.copyfileobj(source, out, CHUNK)
                                 out.close()
-                                temporary.chmod(0o644)
+                                with suppress(OSError):
+                                    temporary.chmod(0o644)
                                 target = free_path(temporary, desired, key)
                                 if not target.exists():
                                     temporary.replace(target)
@@ -433,22 +520,31 @@ class Library:
         def run():
             added = skipped = 0
             errors = []
+            duplicates = []
             try:
-                for path in self.inbox.rglob("*"):
+                # Archives go first, so files unpacked next to them are recognized. Documents need the other files to be known.
+                def order(path):
+                    ext = path.suffix.lower()[1:]
+                    return (0 if ext in READABLE else 2 if TYPES.get(ext) == "Documents" else 1, path)
+                for path in sorted(self.inbox.rglob("*"), key=order):
                     relative = path.relative_to(self.inbox)
                     if any(part.startswith(".") for part in relative.parts) or path.is_symlink() or not path.is_file():
                         continue
                     try:
                         with path.open("rb") as source:
-                            _, created = self.add(source, os.fstat(source.fileno()).st_size, relative.as_posix())
+                            asset_id, created = self.add(source, os.fstat(source.fileno()).st_size, relative.as_posix())
                         added += created
                         skipped += not created
+                        if not created and len(duplicates) < MAX_DUPLICATES:
+                            duplicates.append((relative.as_posix(), asset_id))
                     except (OSError, ValueError) as error:
                         errors.append(f"{relative}: {error}")
             except OSError as error:
                 errors.append(str(error))
             finally:
-                self.scan_state = {"running": False, "added": added, "skipped": skipped, "errors": errors}
+                places = self.places([asset_id for _, asset_id in duplicates])
+                self.scan_state = {"running": False, "added": added, "skipped": skipped, "errors": errors, "duplicates": [
+                    {"path": path, "match": places[asset_id]} for path, asset_id in duplicates if asset_id in places]}
 
         with self.lock:
             if not self.scan_state["running"]:
@@ -491,6 +587,7 @@ class Library:
         result = []
         for source_id, rows in grouped.items():
             folders = tidy_folders([item for _, _, item in rows])
+            group_flat_presets([item for _, _, item in rows if item["group"] == "Presets"], folders)
             for key, pack, item in rows:
                 folder = item["fontFamily"] if item["group"] == "Fonts" else folders[item["id"]]
                 result.append((sources[source_id], key, pack, item, folder))
@@ -539,7 +636,8 @@ class Library:
         source_id, folder = next(((source["id"], folder) for source, _, _, row, folder in rows
                                   if row["id"] == asset_id), (key, ""))
         family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
-        refs = {asset_id, *(["family:" + family] if family else [])}
+        refs = {asset_id, *(["family:" + family] if family else []),
+                *(["set:" + source_id] if item["group"] == "Presets" else [])}
         with self.lock:
             within = [{"id": entry_id, "name": entry["name"]} for entry_id, entry in self.collections.items()
                       if refs & set(entry["items"])]
@@ -606,18 +704,23 @@ class Library:
         matches = []
         families = {}
         matching_families = {}
+        preset_totals = {}
+        matching_presets = {}
         groups, sources, folders, tags, usages = {}, {}, {}, {}, {}
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
-            if collection and item["id"] not in refs and "family:" + family not in refs:
-                continue
             kind = item["group"]
+            in_set = kind == "Presets" and not source["single"]
+            if in_set:
+                preset_totals[source["id"]] = preset_totals.get(source["id"], 0) + 1
+            if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else ""}:
+                continue
             unit = family or item["id"]
             own_tags = item_tags(pack, item)
             result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred"}}
-            result.update(tags=own_tags, folder=place, source={"id": source["id"], "name": source["name"]},
+            result.update(tags=own_tags, folder=place, source={field: source[field] for field in ("id", "name", "single")},
                           usage=pack.get("rights", {}).get("usage", ""), expires=pack.get("rights", {}).get("expires", ""))
             if item.get("fontDetails"):
                 details = item["fontDetails"]
@@ -648,21 +751,41 @@ class Library:
                 continue
             if family:
                 matching_families.setdefault(family, []).append(result)
+            elif in_set and not source_id:
+                matching_presets.setdefault(source["id"], []).append(result)
             else:
                 matches.append(result)
         for family, candidates in matching_families.items():
             matches.append(describe_family(family, families[family], candidates))
-        matches.sort(key=lambda item: (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), item["folder"].casefold() if source_id and not item.get("family") else "",
-                                       item.get("family", {}).get("name", item["name"]).casefold(), item["id"]))
+        found = len(matches)
+        sets = 0
+        for key, presets in matching_presets.items():
+            found += len(presets)
+            # A pack is one entry while all of it matches. Otherwise the matching presets are what was asked for.
+            if len(presets) == preset_totals[key] and (not collection or "set:" + key in refs):
+                sets += 1
+                matches.append({"id": "set:" + key, "name": every_source[key]["name"], "group": "Presets", "ext": "", "folder": "",
+                                **{field: presets[0][field] for field in ("source", "usage", "expires")},
+                                "set": describe_set(every_source[key], presets)})
+            else:
+                matches.extend(presets)
+
+        def order(item):
+            loose_set = item["group"] == "Presets" and not source_id and not item.get("set")
+            return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), loose_set and 1 + item["source"]["single"],
+                    natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
+                    natural(item["folder"]) if (source_id or loose_set) and not item.get("family") else [],
+                    natural(item.get("family", {}).get("name", item["name"])), item["id"])
+        matches.sort(key=order)
         start = (page - 1) * PAGE_SIZE
-        return {"items": matches[start:start + PAGE_SIZE], "matches": len(matches), "page": page,
+        return {"items": matches[start:start + PAGE_SIZE], "matches": len(matches), "found": found, "sets": sets, "page": page,
                 "pages": -(-len(matches) // PAGE_SIZE),
                 "groups": {name: len(units) for name, units in groups.items()},
                 "sources": [{"id": key, "name": name, "count": len(units)}
                             for (name, key), units in sorted(sources.items(), key=lambda entry: entry[0][0].casefold())
                             if not every_source[key]["single"]],
                 "folders": [{"path": path, "count": len(units)}
-                            for path, units in sorted(folders.items(), key=lambda entry: entry[0].casefold().split("/")) if path],
+                            for path, units in sorted(folders.items(), key=lambda entry: [natural(part) for part in entry[0].split("/")]) if path],
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
                 "usages": {name: len(units) for name, units in usages.items()},
                 "collection": collection and {"id": param("collection"), "name": collection["name"],
@@ -710,6 +833,48 @@ class Library:
         for key in renamed:
             self.extract(key)
 
+    def replace_loose(self, key, member_id):
+        """Drop a loose file in favor of the same file in an archive. Returns why it has to stay, if it does."""
+        archive_key = member_id.partition("~")[0]
+        with self.lock:
+            pack, target = self.packs[key], self.packs[archive_key]
+            if any(key in other.get("documents", []) for other in self.packs.values()):
+                return "It is linked as proof of rights."
+            for field in ("rights", "source"):
+                if pack.get(field) and target.get(field) and pack[field] != target[field]:
+                    return "Its rights or source link differ from the archive's."
+            files = [self.archive / path for path in pack.get("placements", {}).values()]
+            if not files or not all(path.resolve().is_relative_to(self.archive / "Files") for path in files):
+                return "It is stored in the layout of an earlier version."
+            notes = target["notes"] if pack["notes"] in target["notes"] else f"{target['notes']}\n{pack['notes']}".strip()
+            tags = list(dict.fromkeys([*target["edits"].get(member_id, []), *pack["tags"]]))
+            self.save(archive_key, {**target, **{field: pack[field] for field in ("rights", "source") if pack.get(field)}, "notes": notes,
+                                    "usedIn": list(dict.fromkeys([*target.get("usedIn", []), *pack.get("usedIn", [])])),
+                                    "documents": list(dict.fromkeys([*target.get("documents", []), *pack.get("documents", [])])),
+                                    "edits": {**target["edits"], **({member_id: tags} if tags else {})}})
+            self.replace_reference(key, member_id)
+            (self.directory(key) / "metadata.json").unlink()
+            del self.packs[key]
+            for path in files:
+                path.unlink(missing_ok=True)
+            for folder in [self.directory(key), *(parent for path in files for parent in path.parents if parent.is_relative_to(self.archive / "Files"))]:
+                # Only empty folders can be removed this way.
+                if folder != self.archive / "Files":
+                    with suppress(OSError):
+                        folder.rmdir()
+        return ""
+
+    def replace_reference(self, before, after):
+        if any(before in entry["items"] for entry in self.collections.values()):
+            self.save_collections({key: {**entry, "items": list(dict.fromkeys(after if item == before else item for item in entry["items"]))}
+                                   for key, entry in self.collections.items()})
+
+    def replace_set(self, source_id, archive_key):
+        """A collection that held a folder's pack holds the archive's pack once the folder is gone."""
+        if source_id not in self.entries()[0]:
+            with self.lock:
+                self.replace_reference("set:" + source_id, "set:" + archive_key)
+
     def save_collections(self, collections):
         write_json(self.collections_file, collections)
         self.collections = collections
@@ -750,7 +915,7 @@ class Library:
             with original.open("rb") as source:
                 yield source
         else:
-            with ZipFile(original) as archive:
+            with self.contents(key, pack) as archive:
                 with archive.open(archive.infolist()[int(asset_id.partition("~")[2])]) as source:
                     yield source
 
@@ -813,13 +978,6 @@ def free_path(staged, desired, key):
     return target
 
 
-def sha256_file(stream):
-    digest = sha256()
-    for data in iter(lambda: stream.read(CHUNK), b""):
-        digest.update(data)
-    return digest.hexdigest()
-
-
 class Handler(BaseHTTPRequestHandler):
     def authorized(self):
         allowed = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
@@ -875,6 +1033,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.json(library.source(unquote(path.rsplit("/", 1)[1])))
                 elif path.startswith("/api/fonts/"):
                     self.json(library.font_family(unquote(path.rsplit("/", 1)[1])))
+                elif path == "/api/health":
+                    # The storage can disappear while the server keeps running, for example when a NAS restarts.
+                    self.json({"ok": True}) if (library.archive / ".yadam").is_dir() else self.json({"ok": False}, 503)
+                elif path == "/api/duplicates":
+                    self.json(library.duplicates.report())
                 elif path == "/api/inbox":
                     self.json({**library.scan_state, "path": str(library.inbox)})
                 elif path.startswith(("/preview/", "/download/")):
@@ -885,13 +1048,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "POST" and path == "/api/inbox":
                 library.scan()
                 self.json(library.scan_state, 202)
+            elif self.command == "POST" and path == "/api/duplicates":
+                self.json(library.duplicates.resolve(text(self.fields(), "source")))
             elif self.command == "PUT" and path == "/api/upload":
                 length = int(self.headers.get("Content-Length", "-1"))
                 relative = query.get("path", [""])[0]
                 if length < 0:
                     raise ValueError("A file size is required.")
-                key, added = library.add(self.rfile, length, relative)
-                self.json({"id": key, "added": added}, 201 if added else 200)
+                key, added = library.add(self.rfile, length, relative, keep="keep" in query)
+                match = {} if added else {"match": library.places([key]).get(key)}
+                self.json({"id": key, "added": added, **match}, 201 if added else 200)
             elif self.command == "POST" and path.startswith("/api/assets/"):
                 library.edit(path.rsplit("/", 1)[1], self.fields())
                 self.json({"saved": True})

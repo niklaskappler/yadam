@@ -1,0 +1,15 @@
+.git
+.github
+.next
+.env*
+.playwright-mcp
+docs
+input
+library
+node_modules
+tests
+**/__pycache__
+**/.DS_Store
+compose*.yml
+Dockerfile
+*.md

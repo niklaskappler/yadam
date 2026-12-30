@@ -1,4 +1,4 @@
-import { colorNames, curveKeys, isMonochrome } from "./xmp-settings.js";
+import { colorNames, curveKeys, gradeKeys, isMonochrome } from "./xmp-settings.js";
 
 const clamp = (value) => Math.min(1, Math.max(0, value));
 const luma = (r, g, b) => .2126 * r + .7152 * g + .0722 * b;
@@ -66,12 +66,12 @@ function mixerRamp(get) {
 
 function gradingRamp(get) {
   const colors = ["Shadow", "Midtone", "Highlight", "Global"].map((range) => {
-    const hue = get(`ColorGrade${range}Hue`);
-    const saturation = get(`ColorGrade${range}Sat`) / 100;
-    const light = get(`ColorGrade${range}Lum`) / 300;
+    const [hue, strength, lightness] = gradeKeys(range).map((key) => get(key));
+    const saturation = strength / 100;
+    const light = lightness / 300;
     return [0, 8, 4].map((offset) => (hueChannel(hue, .5, saturation, offset) - .5) * .48 + light);
   });
-  const balance = get("ColorGradeBalance") / 200;
+  const balance = get("SplitToningBalance") / 200;
   const blend = .65 - get("ColorGradeBlending", 50) / 250;
   return Array.from({ length: 256 }, (_, byte) => {
     const tonalPosition = clamp(byte / 255 + balance);

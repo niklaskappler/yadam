@@ -19,14 +19,20 @@ export const presence = controls([
 ]);
 export const mixer = Object.fromEntries(["Hue", "Saturation", "Luminance"].map((kind) =>
   [kind, controls(colorNames.map((color) => [kind + "Adjustment" + color, color]))]));
+// Lightroom still stores the hue and saturation of shadows and highlights under their split toning names.
+const splitToned = { Shadow: "SplitToningShadow", Highlight: "SplitToningHighlight" };
+const aliases = { ColorGradeBalance: "SplitToningBalance", ...Object.fromEntries(Object.entries(splitToned).flatMap(([range, key]) =>
+  [[`ColorGrade${range}Hue`, key + "Hue"], [`ColorGrade${range}Sat`, key + "Saturation"]])) };
+export const gradeKeys = (range) => [splitToned[range] ? splitToned[range] + "Hue" : `ColorGrade${range}Hue`,
+  splitToned[range] ? splitToned[range] + "Saturation" : `ColorGrade${range}Sat`, `ColorGrade${range}Lum`];
 export const grading = Object.fromEntries(["Shadow", "Midtone", "Highlight", "Global"].map((range) =>
   [range, controls([
-    [`ColorGrade${range}Hue`, "Hue", 0, 360],
-    [`ColorGrade${range}Sat`, "Saturation", 0, 100],
+    [gradeKeys(range)[0], "Hue", 0, 360],
+    [gradeKeys(range)[1], "Saturation", 0, 100],
     [`ColorGrade${range}Lum`, "Luminance"],
   ])]));
 export const gradeBalance = controls([
-  ["ColorGradeBlending", "Blending", 0, 100, 1, 50], ["ColorGradeBalance", "Balance"],
+  ["ColorGradeBlending", "Blending", 0, 100, 1, 50], ["SplitToningBalance", "Balance"],
 ]);
 export const effects = controls([
   ["PostCropVignetteAmount", "Vignette"], ["GrainAmount", "Grain", 0, 100],
@@ -55,6 +61,15 @@ function parseCurve(node) {
   return points.length > 1 ? points.sort(([left], [right]) => left - right) : null;
 }
 
+// Some preset tools write names of their own for these settings. Lightroom's names win when a file has both.
+export function useLightroomNames(values) {
+  for (const [alias, key] of Object.entries(aliases)) {
+    if (values[alias] !== undefined) values[key] ??= values[alias];
+    delete values[alias];
+  }
+  return values;
+}
+
 export function readXmp(raw) {
   if (/<!DOCTYPE/i.test(raw)) throw new Error("This XMP contains an unsupported document type declaration.");
   const document = new DOMParser().parseFromString(raw, "application/xml");
@@ -77,7 +92,7 @@ export function readXmp(raw) {
       }
     }
   }
-  return { document, cameraRaw: Boolean(description), values, curves };
+  return { document, cameraRaw: Boolean(description), values: useLightroomNames(values), curves };
 }
 
 export function alteredXmp(document, changes, curves) {

@@ -1,13 +1,18 @@
+import hashlib
 import io
 import json
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import tempfile
 import time
+import unicodedata
 import unittest
 from zipfile import ZipFile
 
 from app import Library, font_metadata_tags
+from presets import chapters
 
 
 def named_font(family, style, *, variable=False):
@@ -71,17 +76,22 @@ class LibraryTest(unittest.TestCase):
         with restored.open(item["id"]) as stream:
             self.assertEqual(stream.read(), b"font placeholder")
 
-    def test_inbox_preserves_zip_and_unpacked_folder_together(self):
+    def test_inbox_recognizes_an_unpacked_folder_next_to_its_zip(self):
         source = self.library.inbox / "Fonts"
         unpacked = source / "Example"
         unpacked.mkdir(parents=True)
         with ZipFile(source / "Example.zip", "w") as archive:
             archive.writestr("Example.ttf", b"font")
         (unpacked / "Example.ttf").write_bytes(b"font")
+        (unpacked / "New.ttf").write_bytes(b"other")
         self.scan_inbox()
         archive = self.library.archive / "Files" / "Fonts"
         self.assertEqual((archive / "Example.zip").read_bytes(), (source / "Example.zip").read_bytes())
-        self.assertEqual((archive / "Example" / "Example.ttf").read_bytes(), b"font")
+        self.assertFalse((archive / "Example" / "Example.ttf").exists())
+        self.assertEqual((archive / "Example" / "New.ttf").read_bytes(), b"other")
+        state = self.library.scan_state
+        self.assertEqual((state["added"], state["skipped"]), (2, 1))
+        self.assertEqual((state["duplicates"][0]["path"], state["duplicates"][0]["match"]["name"]), ("Fonts/Example/Example.ttf", "Example"))
 
     def test_same_folder_and_name_preserves_both_versions(self):
         path = "Fonts/Example/License.txt"
@@ -157,7 +167,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(source["documents"][0]["name"], "receipt.pdf")
         self.assertEqual(source["usedIn"], ["Poster"])
         view = self.library.browse({"usage": ["commercial"]})
-        self.assertEqual((view["matches"], view["usages"]), (5, {"commercial": 5, "none": 1}))
+        self.assertEqual((view["found"], view["usages"]), (5, {"commercial": 5, "none": 1}))
         for rights in ({"usage": "anything"}, {"usage": "", "url": "javascript:1"}, {"usage": "", "expires": "soon"}):
             with self.assertRaises(ValueError):
                 self.library.edit_source(key, {"rights": rights})
@@ -179,6 +189,144 @@ class LibraryTest(unittest.TestCase):
         restored.delete_collection(collection)
         self.assertEqual(restored.overview()["collections"], [])
         self.assertIn(key, restored.packs)
+
+    def test_presets_of_a_zip_form_one_pack_with_its_folders_as_chapters(self):
+        key, _ = self.github_pack()
+        self.library.add(io.BytesIO(b"<x/>"), 4, "Single.xmp")
+        view = self.library.browse({"group": ["Presets"]})
+        self.assertEqual((view["matches"], view["sets"], view["found"], view["groups"]["Presets"]), (2, 1, 4, 4))
+        pack, single = view["items"]
+        self.assertEqual((pack["set"]["id"], pack["set"]["name"], pack["set"]["count"]), (key, "someone/looks", 3))
+        self.assertEqual(pack["set"]["chapters"], [{"path": "Kodak", "count": 1}, {"path": "Leica", "count": 2}])
+        self.assertEqual({cover["name"] for cover in pack["set"]["covers"]}, {"Gold.xmp", "M9.xmp", "Mono.xmp"})
+        self.assertEqual(single["name"], "Single.xmp")
+        # A search for the pack finds the pack. A search for a preset finds the preset.
+        self.assertEqual(self.library.browse({"q": ["someone"], "group": ["Presets"]})["sets"], 1)
+        found = self.library.browse({"q": ["m9"]})
+        self.assertEqual((found["sets"], [item["name"] for item in found["items"]]), (0, ["M9.xmp"]))
+        self.assertEqual(self.library.browse({"source": [key], "group": ["Presets"]})["matches"], 3)
+
+    def test_whole_packs_and_single_presets_can_be_collected(self):
+        key, _ = self.github_pack()
+        preset = self.library.browse({"q": ["m9"]})["items"][0]["id"]
+        collection = self.library.add_collection({"name": "Film", "add": ["set:" + key]})
+        self.assertEqual(self.library.browse({"collection": [collection]})["sets"], 1)
+        self.assertEqual(self.library.detail(preset)["collections"][0]["name"], "Film")
+        self.library.edit_collection(collection, {"add": [preset], "remove": ["set:" + key]})
+        view = self.library.browse({"collection": [collection]})
+        self.assertEqual((view["sets"], view["items"][0]["id"]), (0, preset))
+
+    def test_flat_packs_use_lightroom_groups_and_older_packs_are_upgraded(self):
+        def preset(group):
+            look = "<crs:Look><crs:Group><rdf:li>Profiles</rdf:li></crs:Group></crs:Look>"
+            return look + (f'<crs:Group><rdf:Alt><rdf:li xml:lang="x-default">{group}</rdf:li></rdf:Alt></crs:Group>' if group else "")
+        key, _ = self.add_zip("Flat.zip", {"Look 10.xmp": preset("Color"), "Look 2.xmp": preset("Color"),
+                                           "a.xmp": preset("Black &amp; White"), "b.xmp": preset("")})
+        self.add_zip("Folders.zip", {"One/a.xmp": preset("Color"), "Two/b.xmp": preset("Mono")})
+        manifest = self.library.directory(key) / "metadata.json"
+        pack = json.loads(manifest.read_text())
+        for item in pack["members"]:
+            del item["presetGroup"]
+        manifest.write_text(json.dumps(pack))
+        library = Library(self.library.archive, self.library.inbox)
+        library.prepare()
+        flat, folders = [item["set"] for item in library.browse({"group": ["Presets"]})["items"]]
+        self.assertEqual([chapter["path"] for chapter in flat["chapters"]], ["Black & White", "Color"])
+        self.assertEqual([chapter["path"] for chapter in folders["chapters"]], ["One", "Two"])
+        view = library.browse({"source": [key], "folder": ["Color"]})
+        self.assertEqual([item["name"] for item in view["items"]], ["Look 2.xmp", "Look 10.xmp"])
+
+    def test_lightroom_templates_are_presets_only_when_they_hold_a_look(self):
+        key, _ = self.add_zip("Old.zip", {"Looks/Warm.lrtemplate": 's = {\r\ttype = "Develop",\r}', "Export/Web.lrtemplate": 's = { type = "Export" }',
+                                          "Local/Sky.lrtemplate": 's = { type = "LocalizedAdjustmentPreset" }'})
+        items = {item["name"]: item["develop"] for item in self.library.browse({"source": [key]})["items"]}
+        self.assertEqual(items, {"Warm.lrtemplate": True, "Web.lrtemplate": False, "Sky.lrtemplate": False})
+        view = self.library.browse({"group": ["Presets"]})
+        self.assertEqual((view["found"], view["groups"]), (2, {"Presets": 2, "Other": 1}))
+        self.assertEqual([cover["name"] for cover in view["items"][0]["set"]["covers"]], ["Warm.lrtemplate"])
+
+    def test_loose_duplicates_are_found_by_content(self):
+        key, _ = self.github_pack()
+        def add(content, path, **options):
+            return self.library.add(io.BytesIO(content), len(content), path, **options)
+        twin, added = add(b"<gold/>", "Mine/Renamed.xmp")
+        self.assertFalse(added)
+        self.assertEqual(self.library.places([twin])[twin], {"source": key, "name": "someone/looks", "folder": "Kodak", "file": "Gold.xmp"})
+        # The same name with other content is a different file.
+        first, added = add(b"<gold2/>", "Mine/Gold.xmp")
+        self.assertTrue(added)
+        self.assertEqual(add(b"<gold2/>", "Other/Copy.xmp"), (first, False))
+        self.assertFalse((self.library.archive / "Files/Other").exists())
+        # The same license in another folder is kept. In an unpacked copy of the archive it is a duplicate.
+        license_text = b"Creative Commons Attribution 4.0 International"
+        self.assertTrue(add(license_text, "Mine/LICENSE")[1])
+        self.assertFalse(add(b"<mono/>", "Copy/presets/Leica/Mono.xmp")[1])
+        self.library.packs.pop(hashlib.sha256(license_text).hexdigest())
+        self.assertFalse(add(license_text, "Copy/LICENSE")[1])
+        # Files attached as proof are always kept.
+        self.assertTrue(add(b"<gold/>", "Rights/proof.xmp", keep=True)[1])
+
+    def test_an_archive_added_after_its_unpacked_folder_can_replace_it(self):
+        files = {"Pack/Leica/a.xmp": b"<a/>", "Pack/Leica/b.xmp": b"<b/>", "Pack/README.txt": b"Hello"}
+        ids = {}
+        for path, content in {**files, "Pack/own.xmp": b"<own/>", "Other/README.txt": b"Hello!"}.items():
+            ids[path], _ = self.library.add(io.BytesIO(content), len(content), "Mine/" + path)
+        self.library.edit(ids["Pack/Leica/a.xmp"], {"tags": ["Favorite"]})
+        single = self.library.add_collection({"name": "One", "add": [ids["Pack/Leica/a.xmp"]]})
+        self.assertEqual(self.library.duplicates.report(), [])
+        key, _ = self.add_zip("pack.zip", files)
+        group, = self.library.duplicates.report()
+        self.assertEqual((group["source"], group["archive"], group["count"], group["total"]), ("folder:Mine", key, 3, 5))
+        result = self.library.duplicates.resolve("folder:Mine")
+        self.assertEqual(result, {"removed": 3, "kept": []})
+        library = Library(self.library.archive, self.library.inbox)
+        self.assertEqual(library.duplicates.report(), [])
+        view = library.browse({"collection": [single]})
+        self.assertEqual((view["items"][0]["source"]["id"], view["items"][0]["tags"]), (key, ["Favorite"]))
+        left = {path.relative_to(library.archive / "Files").as_posix() for path in (library.archive / "Files").rglob("*") if path.is_file()}
+        self.assertEqual(left, {"pack.zip", "Mine/Pack/own.xmp", "Mine/Other/README.txt"})
+
+    def test_duplicates_with_their_own_rights_or_a_damaged_archive_are_kept(self):
+        loose, _ = self.library.add(io.BytesIO(b"<a/>"), 4, "Mine/a.xmp")
+        key, _ = self.add_zip("pack.zip", {"a.xmp": b"<a/>"})
+        self.library.edit_source("folder:Mine", {"rights": {"usage": "personal"}})
+        self.library.edit_source(key, {"rights": {"usage": "commercial"}})
+        self.assertEqual(self.library.duplicates.resolve("folder:Mine")["removed"], 0)
+        self.library.edit_source(key, {"rights": {"usage": "personal"}})
+        self.library.duplicates.report()
+        original = self.library.archive / "Files/pack.zip"
+        original.chmod(0o644)
+        original.write_bytes(b"damaged")
+        self.assertEqual(self.library.duplicates.resolve("folder:Mine")["removed"], 0)
+        with self.library.open(loose) as stream:
+            self.assertEqual(stream.read(), b"<a/>")
+
+    @unittest.skipUnless(shutil.which("bsdtar"), "bsdtar is not installed")
+    def test_other_archive_formats_work_like_a_zip(self):
+        folder = self.library.inbox / "source"
+        (folder / "Pack/Größe").mkdir(parents=True)
+        (folder / "Pack/Größe/a.xmp").write_text("<a/>")
+        (folder / "Pack/b.xmp").write_text("<b/>")
+        packed = Path(self.temp.name) / "pack.7z"
+        subprocess.run(["bsdtar", "--format", "7zip", "-cf", packed, "-C", folder, "Pack"], check=True)
+        data = packed.read_bytes()
+        key, _ = self.library.add(io.BytesIO(data), len(data), "pack.7z")
+        view = self.library.browse({"source": [key]})
+        self.assertEqual({(item["name"], unicodedata.normalize("NFC", item["folder"])) for item in view["items"]},
+                         {("a.xmp", "Größe"), ("b.xmp", "")})
+        self.assertEqual((self.library.archive / "Files/pack.7z").read_bytes(), data)
+        self.assertTrue((self.library.archive / "Assets/Presets/pack/b.xmp").is_file())
+        (self.library.directory(key) / "contents.zip").unlink()
+        with self.library.open(view["items"][0]["id"]) as stream:
+            self.assertIn(stream.read(), {b"<a/>", b"<b/>"})
+        self.assertFalse(self.library.add(io.BytesIO(b"<a/>"), 4, "Loose/copy.xmp")[1])
+        broken, _ = self.library.add(io.BytesIO(b"not a RAR"), 9, "broken.rar")
+        self.assertIn("could not be read", self.library.source(broken)["warning"])
+
+    def test_a_folder_holding_most_of_a_pack_is_opened_up(self):
+        self.assertEqual(chapters(["Presets/Film"] * 5 + ["Presets/Mono"] * 4 + ["Extra/Old"]),
+                         [{"path": "Extra", "count": 1}, {"path": "Presets/Film", "count": 5}, {"path": "Presets/Mono", "count": 4}])
+        self.assertEqual(chapters(["Film"] * 9 + ["Mono", ""]), [{"path": "Film", "count": 9}, {"path": "Mono", "count": 1}])
 
     def test_loose_folder_is_one_source_and_new_files_inherit_its_rights(self):
         self.library.add(io.BytesIO(b"one"), 3, "Shoot/Day 1/a.jpg")

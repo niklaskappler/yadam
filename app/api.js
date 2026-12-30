@@ -40,6 +40,11 @@ export function countLabel(group, count) {
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 }
 
+export function foundLabel(group, { matches, found = matches, sets = 0 }) {
+  const packs = sets && group === "Presets" ? `${sets.toLocaleString("en")} ${sets === 1 ? "pack" : "packs"}, ` : "";
+  return packs + countLabel(group, found);
+}
+
 export function contentsLabel(groups) {
   const parts = mainGroups.filter((group) => groups[group]).map((group) => countLabel(group, groups[group]));
   const files = otherCount(groups);
@@ -49,9 +54,12 @@ export function contentsLabel(groups) {
 export const otherCount = (groups) => Object.entries(groups)
   .reduce((sum, [group, count]) => mainGroups.includes(group) ? sum : sum + count, 0);
 
-export const displayName = (item) => item.ext === "xmp"
-  ? item.name.replace(/\.xmp$/i, "").replaceAll("_", " ") : item.name;
+// Lightroom also uses .lrtemplate for export settings, filters and more. Only develop presets have a look to preview.
+export const isPreset = (item) => !item.locked && (item.ext === "xmp" || (item.ext === "lrtemplate" && item.develop !== false));
 
-export const selectionRef = (item) => item.family ? "family:" + item.family.key : item.id;
+export const displayName = (item) => ["xmp", "lrtemplate"].includes(item.ext)
+  ? item.name.replace(/\.(xmp|lrtemplate)$/i, "").replaceAll("_", " ") : item.name;
+
+export const selectionRef = (item) => item.family ? "family:" + item.family.key : item.set ? "set:" + item.set.id : item.id;
 
 export const isExpired = (date) => Boolean(date) && date < new Date().toISOString().slice(0, 10);

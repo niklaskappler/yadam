@@ -1,0 +1,29 @@
+# Stores the library on a NAS over SMB. The password must not contain a comma.
+# Docker mounts the share itself. If the NAS is offline, Yadam does not start, instead of writing to the server's own disk.
+services:
+  yadam:
+    build: .
+    image: yadam
+    init: true
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${YADAM_PORT:-8765}:8765"
+    environment:
+      YADAM_PASSWORD: ${YADAM_PASSWORD:-}
+      YADAM_HOSTS: ${YADAM_HOSTS:-}
+      UNSPLASH_ACCESS_KEY: ${UNSPLASH_ACCESS_KEY:-}
+    volumes:
+      - type: volume
+        source: nas
+        target: /data
+        volume:
+          nocopy: true
+
+volumes:
+  nas:
+    driver: local
+    driver_opts:
+      type: cifs
+      o: "username=${NAS_USER:?Set NAS_USER},password=${NAS_PASSWORD:?Set NAS_PASSWORD},uid=${PUID:-1000},gid=${PGID:-1000},vers=3.0,iocharset=utf8"
+      device: "//${NAS_HOST:?Set NAS_HOST}/${NAS_PATH:?Set NAS_PATH, such as yadam}"

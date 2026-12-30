@@ -1,4 +1,4 @@
-import { isLocalRequest } from "../local-request";
+import { refuse } from "../../access";
 
 export const runtime = "nodejs";
 
@@ -20,9 +20,8 @@ function referral(value) {
 }
 
 export async function POST(request) {
-  if (!isLocalRequest(request)) {
-    return Response.json({ error: "Use the local library address." }, { status: 403 });
-  }
+  const refusal = refuse(request);
+  if (refusal) return refusal;
   const key = process.env.UNSPLASH_ACCESS_KEY;
   if (!key) return Response.json({ photo: null });
 

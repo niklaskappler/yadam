@@ -10,15 +10,25 @@ import { renderPreset } from "./preset-render";
 
 // Tiles render one after another, so scrolling stays responsive while previews fill in.
 let queue = Promise.resolve();
-function enqueue(work) {
+export function enqueue(work) {
   queue = queue.then(() => new Promise((resolve) => setTimeout(() => { try { work(); } finally { resolve(); } })));
 }
 
-export function PresetBar({ reference, busy, photoError, changePhoto, choosePhoto }) {
+export function useNear(ref) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "400px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return near;
+}
+
+export function PresetBar({ reference, busy, photoError, changePhoto, choosePhoto, hint = "Hover a preset to compare it with the original." }) {
   const input = useRef(null);
   return <div className="preset-bar">
     <p>{photoError || (reference?.photo.author ? <PhotoCredit photo={reference.photo} /> : reference ? "Your photo" : "Loading photo…")}
-      <span>Hover a preset to compare it with the original.</span></p>
+      <span>{hint}</span></p>
     <div className="button-row">
       <button type="button" className="button" disabled={busy} onClick={changePhoto}>Change photo</button>
       <button type="button" className="button" disabled={busy} onClick={() => input.current.click()}>Use your photo</button>
@@ -34,17 +44,12 @@ export function PresetBar({ reference, busy, photoError, changePhoto, choosePhot
 export function PresetTile({ item, reference }) {
   const tile = useRef(null);
   const canvas = useRef(null);
-  const [near, setNear] = useState(false);
+  const near = useNear(tile);
   const [settings, setSettings] = useState(null);
   const [error, setError] = useState(item.size ? "" : "This preset file is empty");
   const [ready, setReady] = useState(false);
   const name = displayName(item);
 
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "400px" });
-    observer.observe(tile.current);
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     if (!near || settings || error) return;
     const abort = new AbortController();

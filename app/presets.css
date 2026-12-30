@@ -12,6 +12,34 @@
 .preset-tile > a:hover::after { content: ""; position: absolute; inset: 0 auto 0 var(--split); width: 1.5px; background: #fff; }
 .tile-note { display: grid; place-items: center; height: 100%; padding: 16px; text-align: center; font-size: 13px; color: var(--muted); }
 
+.pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+.pack-card { min-width: 0; padding: 8px; border-radius: 26px; background: var(--surface); }
+.pack-cover { position: relative; display: block; border-radius: 18px; overflow: hidden; background: var(--field); }
+.pack-cover canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pack-strips { position: absolute; inset: 0; display: flex; }
+.pack-strips > span { position: relative; flex: 1; min-width: 0; }
+.pack-strips i { position: absolute; bottom: 12px; left: 12px; right: 8px; font-size: 13px; line-height: 1.25; font-style: normal; color: #fff; text-shadow: 0 0 12px rgb(0 0 0 / 70%); overflow-wrap: anywhere; opacity: 0; }
+.pack-strips > span:hover i { opacity: 1; }
+.pack-foot { display: flex; align-items: center; gap: 16px; padding: 14px 8px 8px; }
+.pack-foot p { display: grid; flex: 1; min-width: 0; }
+.pack-foot p a { font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.pack-foot p a:hover { text-decoration: underline; }
+.pack-foot span { color: var(--muted); }
+.pack-foot .select-button { background: var(--canvas); }
+.pack-foot .select-button[aria-pressed=true] { background: var(--ink); }
+.pack-chapters { columns: 2; column-gap: 24px; margin: 4px 8px 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.pack-chapters li { break-inside: avoid; }
+.pack-chapters a { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; text-decoration: none; }
+.pack-chapters a:hover { text-decoration: underline; }
+.pack-chapters small { font-variant-numeric: tabular-nums; line-height: 1.65; }
+
+.preset-place { display: flex; flex-wrap: wrap; margin-bottom: 12px; color: var(--muted); }
+.preset-place a { text-decoration: none; }
+.preset-place a:hover { color: var(--ink); text-decoration: underline; }
+.preset-place a + a::before { content: "/"; display: inline-block; margin: 0 .4em; }
+.preset-neighbors { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--ink); }
+.preset-neighbors .title-row { align-items: center; margin-bottom: 16px; }
+
 .preset-page { padding-top: 24px; }
 .xmp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 16px; margin-top: 32px; }
 .xmp-toolbar { padding-top: 12px; }

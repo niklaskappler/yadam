@@ -50,7 +50,7 @@ export function SourceDialog({ source, onClose, onSaved }) {
     setBusy(true);
     setMessage(`Adding ${chosen.name}…`);
     try {
-      const query = new URLSearchParams({ path: `Rights/${source.name.replaceAll("/", " - ")}/${chosen.name}` });
+      const query = new URLSearchParams({ path: `Rights/${source.name.replaceAll("/", " - ")}/${chosen.name}`, keep: 1 });
       const { id } = await request("upload?" + query, { method: "PUT", body: chosen });
       setDocuments((current) => [...current.filter((entry) => entry.id !== id), { id, name: chosen.name }]);
       setMessage("Document added. Save to link it to this source.");

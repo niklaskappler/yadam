@@ -68,7 +68,7 @@ export function FamilyPage({ familyKey, initialStyle }) {
       <div className="button-row">
         <SelectButton item={{ family }} name={name} />
         <a className="button solid" href={"/api/download/" + style}>Download {variant.fontStyle}</a>
-        {detail?.source.original && <a className="button" href={"/api/download/" + detail.source.original.id}>Original ZIP</a>}
+        {detail?.source.original && <a className="button" href={"/api/download/" + detail.source.original.id}>Original archive</a>}
       </div>
     </header>
     <section className="split"><h2>{countLabel("Files", family.variants.length).replace("file", "style")}</h2>

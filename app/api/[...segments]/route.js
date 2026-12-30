@@ -1,12 +1,11 @@
-import { isLocalRequest } from "../local-request";
+import { refuse } from "../../access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function proxy(request, { params }) {
-  if (!isLocalRequest(request)) {
-    return Response.json({ error: "Use the local library address." }, { status: 403 });
-  }
+  const refusal = refuse(request);
+  if (refusal) return refusal;
 
   const backend = process.env.YADAM_BACKEND_PORT;
   if (!backend) return Response.json({ error: "Archive service is unavailable." }, { status: 503 });

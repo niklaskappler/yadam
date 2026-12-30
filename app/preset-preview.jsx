@@ -1,24 +1,26 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { displayName, isPreset } from "./api";
+import { templateToXmp } from "./lrtemplate";
 import { PhotoCredit } from "./photo-credit";
 import { renderPreset } from "./preset-render";
 import { livePhoto, photos } from "./specimen-photos";
 import { readXmp } from "./xmp-settings";
 
-const maxXmp = 2 * 1024 * 1024;
+const maxSize = 2 * 1024 * 1024;
 
 export async function readPresetAsset(asset, signal) {
-  if (asset.ext !== "xmp" || asset.locked) throw new Error("This file is not an accessible XMP.");
-  if (asset.size > maxXmp) throw new Error("This XMP is too large to preview.");
+  if (!isPreset(asset)) throw new Error("This file is not an accessible develop preset.");
+  if (asset.size > maxSize) throw new Error("This preset is too large to preview.");
   const original = await fetch("/api/download/" + encodeURIComponent(asset.id), { signal });
-  if (!original.ok) throw new Error("The XMP file could not be opened.");
+  if (!original.ok) throw new Error("The preset file could not be opened.");
   const bytes = await original.arrayBuffer();
   const octets = new Uint8Array(bytes);
   const encoding = octets[0] === 255 && octets[1] === 254 ? "utf-16le" :
     octets[0] === 254 && octets[1] === 255 ? "utf-16be" : "utf-8";
   const raw = new TextDecoder(encoding).decode(bytes);
-  return { asset, raw, parsed: readXmp(raw) };
+  return { asset, raw, parsed: readXmp(asset.ext === "lrtemplate" ? templateToXmp(raw, displayName(asset)) : raw) };
 }
 
 async function loadReference(photo, maxEdge) {

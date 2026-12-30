@@ -39,7 +39,7 @@ function TextPreview({ item }) {
 
 function Stage({ item }) {
   const url = "/api/preview/" + item.id;
-  if (item.locked) return <p>This file is encrypted. Open the original ZIP to use it.</p>;
+  if (item.locked) return <p>This file is encrypted. Open the original archive to use it.</p>;
   if (item.preview === "image") return <img key={item.id} src={url} alt={item.name} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <audio key={item.id} src={url} controls />;

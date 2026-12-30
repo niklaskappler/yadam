@@ -1,6 +1,8 @@
 {
   "name": "yadam",
   "version": "0.1.0",
+  "description": "Self-hosted library for fonts, Lightroom presets and other creative assets",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,5 +15,8 @@
     "next": "16.5.3",
     "react": "19.2.6",
     "react-dom": "19.2.6"
+  },
+  "engines": {
+    "node": ">=20.9"
   }
 }

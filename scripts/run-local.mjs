@@ -1,9 +1,20 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { hostname, networkInterfaces } from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const port = process.env.YADAM_PORT || "8765";
+const mode = process.argv[2];
+// macOS announces its own .local name, which can differ from the hostname.
+const bonjour = process.platform === "darwin"
+  && spawnSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).stdout?.trim();
+const address = process.env.YADAM_BIND || (mode === "dev" ? "0.0.0.0" : "127.0.0.1");
+const network = address === "0.0.0.0" && !process.env.YADAM_HOSTS ? [
+  ...Object.values(networkInterfaces()).flat()
+    .filter(({ family, internal }) => family === "IPv4" && !internal).map((entry) => entry.address),
+  `${bonjour || hostname().replace(/\.local$/i, "")}.local`.toLowerCase(),
+] : [];
 const backend = spawn(process.env.YADAM_PYTHON || "python3", [
   "app.py", "--port", "0",
   ...(process.env.YADAM_ARCHIVE ? ["--archive", process.env.YADAM_ARCHIVE] : []),
@@ -28,8 +39,11 @@ createInterface({ input: backend.stdout }).on("line", (line) => {
   const match = line.match(/^Archive service ready on port (\d+)$/);
   if (!match || next || stopping) return;
   next = spawn(process.execPath, [
-    "node_modules/next/dist/bin/next", process.argv[2], "--hostname", "127.0.0.1", "--port", port,
-  ], { cwd, stdio: "inherit", env: { ...process.env, YADAM_PORT: port, YADAM_BACKEND_PORT: match[1] } });
+    "node_modules/next/dist/bin/next", mode, "--hostname", address, "--port", port,
+  ], { cwd, stdio: "inherit", env: {
+    ...process.env, YADAM_PORT: port, YADAM_BACKEND_PORT: match[1], YADAM_NETWORK_HOSTS: network.join(","),
+  } });
+  if (network.length) console.log(`On your network: ${network.map((name) => `http://${name}:${port}`).join("  ")}`);
   next.on("error", (error) => { console.error(error.message); stop(1); });
   next.on("exit", (code) => stop(code ?? 1));
 });

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useCallback, useEffect, useRef, useState } from "react";
-import { browseUrl, contentsLabel, countLabel, mainGroups, otherCount, post, request, sizeLabel, sourcePath, usages } from "./api";
+import { browseUrl, contentsLabel, foundLabel, isPreset, mainGroups, otherCount, post, request, sizeLabel, sourcePath, usages } from "./api";
 import { AssetDialog } from "./asset-dialog";
-import { SelectionBar } from "./collections";
+import { SelectButton, SelectionBar } from "./collections";
+import { PackCard, packUrl } from "./preset-pack";
 import { usePresetReference } from "./preset-preview";
 import { PresetBar, PresetTile } from "./preset-tile";
 import { RightsLabel, SourceDialog, UsedIn } from "./rights";
@@ -15,11 +16,12 @@ import { useWorkspace } from "./workspace-state";
 
 const kindOf = (item) => {
   if (item.family) return "font";
-  if (item.ext === "xmp" && !item.locked) return "preset";
+  if (item.set) return "pack";
+  if (isPreset(item)) return "preset";
   if (["Images", "Vectors", "Video"].includes(item.group) && ["image", "video"].includes(item.preview)) return "media";
   return "file";
 };
-const listClass = { font: "font-cards", preset: "preset-grid", media: "media-grid", file: "file-lines" };
+const listClass = { font: "font-cards", pack: "pack-grid", preset: "preset-grid", media: "media-grid", file: "file-lines" };
 
 export function Browser() {
   const query = useSearchParams().toString();
@@ -105,25 +107,30 @@ function Results({ query }) {
 }
 
 function Sections({ items, view, showGroup, showFolder, onOpen }) {
-  const hasPresets = items.some((item) => kindOf(item) === "preset");
+  const hasPresets = items.some((item) => ["pack", "preset"].includes(kindOf(item)));
   const sections = [];
   for (const item of items) {
     const kind = kindOf(item);
-    const folder = showFolder && kind !== "font" ? item.folder : "";
+    // Presets found across packs keep the name of the pack they belong to.
+    const pack = !showFolder && item.group === "Presets" && kind !== "pack" && !item.source.single ? item.source : null;
+    const folder = (showFolder || pack) && kind !== "font" ? item.folder : "";
     const last = sections.at(-1);
-    if (last && last.kind === kind && last.group === item.group && last.folder === folder) last.items.push(item);
-    else sections.push({ kind, group: item.group, folder, items: [item] });
+    if (last && last.kind === kind && last.group === item.group && last.folder === folder && last.pack?.id === pack?.id) last.items.push(item);
+    else sections.push({ kind, group: item.group, pack, folder, items: [item] });
   }
   const list = sections.map((section, index) => ({ ...section, newGroup: showGroup && section.group !== sections[index - 1]?.group }));
   return hasPresets ? <PresetSections list={list} view={view} onOpen={onOpen} /> : list.map((section) =>
-    <Section key={`${section.group}/${section.folder}/${section.kind}`} section={section} view={view} onOpen={onOpen} />);
+    <Section key={sectionKey(section)} section={section} view={view} onOpen={onOpen} />);
 }
 
+const sectionKey = ({ group, pack, folder, kind }) => [group, pack?.id, folder, kind].join("|");
+
 function PresetSections({ list, view, onOpen }) {
-  const photo = usePresetReference(560);
-  const first = list.findIndex(({ kind }) => kind === "preset");
-  return list.map((section, index) => <Section key={`${section.group}/${section.folder}/${section.kind}`} section={section} view={view} onOpen={onOpen}
-    reference={photo.reference} bar={index === first && <PresetBar {...photo} />} />);
+  // Pack covers are larger than preset tiles and need a sharper photo.
+  const photo = usePresetReference(list.some(({ kind }) => kind === "pack") ? 960 : 560);
+  const first = list.findIndex(({ kind }) => ["pack", "preset"].includes(kind));
+  return list.map((section, index) => <Section key={sectionKey(section)} section={section} view={view} onOpen={onOpen}
+    reference={photo.reference} bar={index === first && <PresetBar {...photo} hint={section.kind === "pack" ? "Each strip shows a different preset from the pack." : undefined} />} />);
 }
 
 function Section({ section, view, onOpen, reference, bar }) {
@@ -132,9 +139,12 @@ function Section({ section, view, onOpen, reference, bar }) {
   return <section className="result-section">
     {section.newGroup && <h2>{section.group}</h2>}
     {bar}
-    {section.folder && <h3>{section.folder.split("/").map((part, index) => <span key={index}>{part}</span>)}</h3>}
+    {(section.pack || section.folder) && <h3>
+      {section.pack && <Link href={packUrl(section.pack.id, section.folder)}>{section.pack.name}</Link>}
+      {section.folder && section.folder.split("/").map((part, index) => <span key={index}>{part}</span>)}</h3>}
     <ul className={compact ? "font-lines" : listClass[kind]}>{items.map((item) => {
       if (kind === "font") return compact ? <FontLine key={item.id} item={item} /> : <FontCard key={item.id} item={item} />;
+      if (kind === "pack") return <PackCard key={item.id} item={item} reference={reference} />;
       if (kind === "preset") return <PresetTile key={item.id} item={item} reference={reference} />;
       if (kind === "media") return <MediaTile key={item.id} item={item} onOpen={() => onOpen(item)} />;
       return <FileLine key={item.id} item={item} onOpen={() => onOpen(item)} />;
@@ -151,18 +161,20 @@ function Heading({ filters, data, onSaved }) {
     request(sourcePath(filters.source)).then((result) => { if (active) setSource(result); }).catch(() => {});
     return () => { active = false; };
   }, [filters.source, revision]);
-  const count = countLabel(filters.group ?? "Everything", data.matches);
-  if (filters.source) return <SourceHeading source={source} count={count} onSaved={onSaved} />;
+  const count = foundLabel(filters.group ?? "Everything", data);
+  if (filters.source) return <SourceHeading source={source} count={count} whole={!filters.folder} onSaved={onSaved} />;
   if (data.collection) return <CollectionHeading key={data.collection.id + data.collection.name} collection={data.collection} count={count} onSaved={onSaved} />;
   return <header className="title-row"><h1>{filters.group ?? (filters.q ? `“${filters.q}”` : "Everything")}</h1><p>{count}</p></header>;
 }
 
-function SourceHeading({ source, count, onSaved }) {
+function SourceHeading({ source, count, whole, onSaved }) {
   const [editing, setEditing] = useState(false);
   if (!source) return <header className="title-row"><h1>&nbsp;</h1><p>{count}</p></header>;
   const parts = source.name.split("/");
+  const isPack = whole && source.groups.Presets > 0 && (source.original || source.id.startsWith("folder:"));
   return <header className="source-heading">
-    <div className="title-row"><h1>{parts.map((part, index) => <span key={index}>{part}{index < parts.length - 1 && <i>/</i>}<wbr /></span>)}</h1><p>{count}</p></div>
+    <div className="title-row"><h1>{parts.map((part, index) => <span key={index}>{part}{index < parts.length - 1 && <i>/</i>}<wbr /></span>)}</h1>
+      <p>{count}</p>{isPack && <SelectButton item={{ set: source }} name={`all presets of ${source.name}`} />}</div>
     {source.warning && <p role="status">{source.warning}</p>}
     <dl>
       <div><dt>Rights</dt><dd><RightsLabel {...source.rights} />
@@ -224,8 +236,9 @@ function Index({ filters, data, link }) {
   const types = [...mainGroups.filter((group) => data.groups[group]).map((group) => ({ value: group, label: group, count: data.groups[group] })),
     ...(files ? [{ value: "Files", label: "Files", count: files }] : [])];
   const inside = filters.folder ?? "";
-  // Top folders are always visible. Deeper ones appear along the open path.
+  // A pack of a normal size shows its whole structure. In larger ones, deeper folders appear along the open path.
   const folders = data.folders.filter(({ path }) => {
+    if (data.folders.length <= 40) return true;
     const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
     return !parent || inside === parent || inside.startsWith(parent + "/");
   }).map(({ path, count }) => ({ value: path, label: path.split("/").at(-1), count, depth: path.split("/").length - 1 }));

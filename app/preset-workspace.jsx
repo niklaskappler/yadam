@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { displayName } from "./api";
 import { TagEditor } from "./asset-dialog";
 import { SelectButton, SelectionBar } from "./collections";
+import { PresetNeighbors, PresetPlace } from "./preset-pack";
 import { PresetComparison, readPresetAsset, usePresetReference } from "./preset-preview";
 import { SourceFacts } from "./rights";
 import { useWorkspace } from "./workspace-state";
@@ -76,12 +77,12 @@ function Inspector({ parsed, values, curves, raw, update, updateCurve }) {
         </select></label>{adjustments(grading[range])}{adjustments(gradeBalance)}
       </div></details>
       <details><summary>Effects</summary><div className="xmp-settings">{adjustments(effects)}</div></details>
-      {extras.length > 0 && <details><summary>Other XMP settings</summary><dl className="xmp-extra">
+      {extras.length > 0 && <details><summary>Other settings</summary><dl className="xmp-extra">
         {extras.map(([name, value]) => <div key={name}><dt>{readable(name)}</dt><dd>{value.slice(0, 240) || "—"}</dd></div>)}
       </dl></details>}
-    </> : <p className="xmp-inspector-note">This XMP does not contain editable Camera Raw settings.</p>}
+    </> : <p className="xmp-inspector-note">This file does not contain editable Camera Raw settings.</p>}
     <details onToggle={(event) => setRawOpen(event.currentTarget.open)}>
-      <summary>Original XML</summary>{rawOpen && <pre>{raw}</pre>}
+      <summary>Original file</summary>{rawOpen && <pre>{raw}</pre>}
     </details>
   </aside>;
 }
@@ -123,25 +124,28 @@ export default function PresetWorkspace({ id }) {
   const edited = Object.keys(changes).length + Object.keys(curveChanges).length;
   const applied = Object.keys(values).some((key) => supportedKeys.has(key)) || Object.keys(curves).length > 0;
   const name = preset && displayName(preset.asset);
+  const template = preset?.asset.ext === "lrtemplate";
+  const inPack = detail && (detail.source.original || detail.source.id.startsWith("folder:"));
 
   function exportFile() {
     const text = alteredXmp(preset.parsed.document, changes, curveChanges);
     const url = URL.createObjectURL(new Blob([text], { type: "application/rdf+xml;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = name + " (Yadam).xmp";
+    anchor.download = name + (edited ? " (Yadam).xmp" : ".xmp");
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return <main className="page preset-page">
     {error ? <p role="status">{error}</p> : !preset ? <p role="status">Loading…</p> : <>
+      {inPack && <PresetPlace source={detail.source} folder={detail.folder} />}
       <header className="title-row">
         <h1>{name}</h1>
         <div className="button-row">
           <SelectButton item={preset.asset} name={name} />
           <a className="button" href={"/api/download/" + id}>Download</a>
-          <button type="button" className="button solid" disabled={!edited} onClick={exportFile}>Export edited XMP</button>
+          <button type="button" className="button solid" disabled={!edited && !template} onClick={exportFile}>{edited ? "Export edited XMP" : template ? "Convert to XMP" : "Export edited XMP"}</button>
         </div>
       </header>
       <div className="xmp-layout">
@@ -149,7 +153,7 @@ export default function PresetWorkspace({ id }) {
           {reference ? <PresetComparison reference={reference} values={values} curves={curves} name="With preset" /> :
             <p className="xmp-placeholder" role="status">{busy ? "Loading photo…" : "No reference photo loaded."}</p>}
           <div className="xmp-toolbar">
-            <p>{photoError || (applied ? "Approximate sRGB preview. Camera profiles, masks and unsupported settings stay in the XMP." :
+            <p>{photoError || (applied && template ? "Approximate sRGB preview of an older Lightroom preset. Its controls are translated to current ones. Local adjustments stay in the original file." : applied ? "Approximate sRGB preview. Camera profiles, masks and unsupported settings stay in the XMP." :
               "This file has no adjustments the browser can render. Its values are listed in the inspector.")}</p>
             <div className="button-row">
               {edited > 0 && <button type="button" className="button" onClick={() => { setChanges({}); setCurveChanges({}); }}>Reset edits</button>}
@@ -167,6 +171,7 @@ export default function PresetWorkspace({ id }) {
           update={(update) => setChanges((current) => ({ ...current, ...update }))}
           updateCurve={(key, points) => setCurveChanges((current) => ({ ...current, [key]: points }))} />
       </div>
+      {inPack && <PresetNeighbors id={id} source={detail.source} folder={detail.folder} reference={reference} />}
       {detail && <section className="split"><h2>Source and rights</h2><div>
         <SourceFacts source={detail.source} folder={detail.folder} path={detail.archivePath} collections={detail.collections} onSaved={refresh} />
         <TagEditor key={detail.id} item={detail} onSaved={refresh} />

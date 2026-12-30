@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { browseUrl, contentsLabel, mainGroups, otherCount } from "./api";
 import { CollectionDialog } from "./collections";
+import { DuplicatesNote } from "./duplicate-list";
 import { RightsLabel } from "./rights";
 import { useWorkspace } from "./workspace-state";
 
@@ -18,7 +19,7 @@ export default function Home() {
     {overview.error && <p role="status">{overview.error}</p>}
     {overview.ready && !types.length && !overview.error && <section className="home-empty">
       <p className="display">Nothing here yet.</p>
-      <p>Drop a ZIP of fonts or presets anywhere on this page.</p>
+      <p>Drop an archive of fonts or presets anywhere on this page.</p>
       <button type="button" className="button solid" onClick={() => window.dispatchEvent(new Event("yadam:add"))}>Add assets</button>
     </section>}
     <ul className="type-index">
@@ -40,6 +41,7 @@ export default function Home() {
         <button type="button" className="button" onClick={() => setCreating(true)}>New collection</button>
       </div>
     </section>}
+    <DuplicatesNote />
     {creating && <CollectionDialog refs={[]} onClose={() => setCreating(false)} />}
   </main>;
 }
