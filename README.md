@@ -6,6 +6,8 @@
 
 See every preset on a photo. Type with every font. Know what you may use.
 
+<sub><b>Y</b>et <b>a</b>nother (creative) <b>d</b>igital <b>a</b>sset <b>m</b>anager</sub>
+
 [![CI](https://github.com/niklaskappler/yadam/actions/workflows/ci.yml/badge.svg)](https://github.com/niklaskappler/yadam/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-131416)](LICENSE)
 [![Pull requests welcome](https://img.shields.io/badge/pull_requests-welcome-131416)](CONTRIBUTING.md)
