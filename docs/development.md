@@ -46,7 +46,7 @@ curl http://127.0.0.1:8900/api/overview
 
 ## Common changes
 
-**Support another file type.** Add its extension to `FORMATS` in `server/formats.py`. If browsers can show it, add it to `PREVIEWS` too. Files already in a library keep the type they were imported with.
+**Support another file type.** Add its extension to `FORMATS` in `server/formats.py`. If browsers can show it, add it to `PREVIEWS` too. If it is a ZIP with a picture inside, add it to `COVERS` in `server/designs.py`. For a design file, add its app to `APPS`, so it can be filtered. Files already in a library keep the type they were imported with, unless `regroup` in `server/formats.py` changes it.
 
 **Recognize another license.** Add a name and a pattern to `LICENSES` in `server/sources.py`. The first match wins, so put specific patterns first.
 

@@ -74,7 +74,7 @@ test("the archive service answers what app/types.ts describes", async (context) 
   const loose = await upload("Mine/a.xmp", "<a/>");
   const single = await upload("cover.svg", "<svg/>");
   const pack = await upload("pack.zip", zip({ "Film/a.xmp": "<a/>", "Film/b.lrtemplate": 's = { type = "Develop" }', "Mono/c.xmp": "<c/>",
-    "Example-Bold.otf": "font", "notes.txt": "Notes", "LICENSE.txt": "MIT License" }));
+    "Example-Bold.otf": "font", "notes.txt": "Notes", "site.webloc": "x", "logo.ai": "%PDF-1.5", "app.fig": zip({ "thumbnail.png": "\x89PNG" }).toString("latin1"), "LICENSE.txt": "MIT License" }));
   const repeated = await upload("Mine/copy.xmp", "<c/>");
   assert.ok(repeated.match, "The copy should be recognized.");
   const rights = { usage: "personal", license: "MIT", holder: "Someone", url: "https://example.com", expires: "2030-01-31" };

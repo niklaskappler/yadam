@@ -6,6 +6,7 @@ import { Dialog } from "./dialog";
 import { SourceFacts } from "./rights";
 import type { AssetDetail, FileItem } from "./types";
 import { useWorkspace } from "./workspace-state";
+import { ZoomImage } from "./zoom-image";
 
 const readable = new Set(["txt", "md", "csv", "html", "htm", "css", "js", "ts", "theme", "liquid", "json", "yml", "py", "sh", "cube", "lrtemplate", "webloc", ""]);
 
@@ -38,14 +39,26 @@ function TextPreview({ item }: { item: AssetDetail }) {
   return <pre tabIndex={0}>{text}</pre>;
 }
 
+function Pages({ item, count }: { item: AssetDetail; count: number }) {
+  const [page, setPage] = useState(1);
+  return <>
+    <ZoomImage key={page} src={`/api/preview/${item.id}?page=${page}`} alt={`${item.name}, page ${page}`} enlarge={false} />
+    <div className="asset-pages" role="group" aria-label="Pages">{Array.from({ length: count }, (_, index) => index + 1).map((number) =>
+      <button key={number} type="button" aria-label={`Page ${number}`} aria-pressed={number === page} onClick={() => setPage(number)}>
+        <img src={`/api/preview/${item.id}?page=${number}`} alt="" loading="lazy" /></button>)}</div>
+  </>;
+}
+
 function Stage({ item }: { item: AssetDetail }) {
   const url = "/api/preview/" + item.id;
   if (item.locked) return <p>This file is encrypted. Open the original archive to use it.</p>;
-  if (item.preview === "image") return <img key={item.id} src={url} alt={item.name} />;
+  if (item.pages) return <Pages key={item.id} item={item} count={item.pages} />;
+  if (item.preview === "image") return <ZoomImage key={item.id} src={url} alt={item.name} enlarge={item.group !== "Design"} vector={item.ext === "svg"} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <audio key={item.id} src={url} controls />;
   if (readable.has(item.ext) && item.size < 512 * 1024) return <TextPreview item={item} />;
-  if (item.companion) return <img key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
+  if (item.companion) return <ZoomImage key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
+  if (item.group === "Design") return <p>This file has no preview inside. Download it to open it in its app.</p>;
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
 
@@ -71,7 +84,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
   const current = detail?.id === item.id ? detail : null;
   return <Dialog title={displayName(item)} onClose={onClose} className="asset-dialog">
     <div className="asset-layout">
-      <div className={`asset-stage asset-${item.preview || "file"}`}>{current && <Stage item={current} />}
+      <div className={`asset-stage asset-${item.group === "Design" ? "design" : item.preview || "file"}`}>{current && <Stage item={current} />}
         <div className="asset-steps"><button type="button" aria-label="Previous asset" onClick={() => onMove(-1)}>←</button>
           <button type="button" aria-label="Next asset" onClick={() => onMove(1)}>→</button></div></div>
       <aside>
@@ -81,6 +94,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
           <div className="button-row">
             {!item.locked && <a className="button solid" href={"/api/download/" + item.id}>Download</a>}
             {item.preview === "pdf" && <a className="button" href={"/api/preview/" + item.id} target="_blank" rel="noopener noreferrer">Open PDF</a>}
+            {item.pdf && <a className="button" href={`/api/preview/${item.id}?as=pdf`} target="_blank" rel="noopener noreferrer">Open as PDF</a>}
             {item.ext === "webloc" && current.source.url && <a className="button" href={current.source.url} target="_blank" rel="noopener noreferrer">Open link</a>}
           </div>
           <SourceFacts source={current.source} folder={current.folder} path={current.archivePath} collections={current.collections} onSaved={refresh} />

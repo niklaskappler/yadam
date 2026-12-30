@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 import re
 from zipfile import BadZipFile
 
-EXTRACTED = {"Fonts", "Presets", "Images", "Vectors", "Video", "Audio", "Adobe", "Design"}
+EXTRACTED = {"Fonts", "Presets", "Images", "Vectors", "Video", "Audio", "Adobe", "Design", "Links"}
 USAGES = {"", "commercial", "personal", "trial", "blocked"}
 MAX_TEXT = 256 * 1024
 GITHUB = re.compile(r"github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)")

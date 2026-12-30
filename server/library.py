@@ -15,17 +15,19 @@ from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
 from .archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
+from .designs import describe_design, read_pages, undescribed_design, unpacked
 from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
-from .files import free_path, write_json
+from .files import free_path, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
-from .formats import GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only
+from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
 MAX_PREVIEW = 128 * CHUNK
+MAX_DESIGN = 1024 * CHUNK
 
 
 def item_tags(pack, item):
@@ -65,6 +67,8 @@ class Library:
                     continue
                 if path.parent in {self.directory(key), self.legacy_directory(key)}:
                     pack.setdefault("added", datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat())
+                    for item in (pack["root"], *pack["members"]):
+                        regroup(item)
                     self.packs[key] = pack
                     self.describe_existing_fonts(key, pack)
             except (OSError, ValueError, KeyError) as error:
@@ -218,12 +222,15 @@ class Library:
             if undescribed(root):
                 with original.open("rb") as stream:
                     describe_preset(root, stream)
+            if undescribed_design(root):
+                with original.open("rb") as stream:
+                    describe_design(root, stream)
             if root["ext"] == "webloc" and length <= 64 * 1024 and not url:
                 with suppress(ValueError, OSError, TypeError, AttributeError, OverflowError):
                     link = plistlib.loads(original.read_bytes())
                     url = as_url(link.get("URL", ""))
             if url:
-                root["group"] = "Design"
+                root["group"] = "Links"
             pack = {"root": root, "origins": [path], "source": url, "notes": "",
                     "tags": [], "edits": {}, "members": [], "warning": "",
                     "added": datetime.now(timezone.utc).isoformat()}
@@ -275,6 +282,7 @@ class Library:
                 item["preview"] = ""
             members.append(item)
         self.describe_presets(members, archive)
+        self.describe_designs(members, archive)
         return identify({**pack, "members": members}, archive)
 
     def describe_presets(self, members, archive):
@@ -288,19 +296,57 @@ class Library:
                     with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
                         describe_preset(item, stream)
 
-    def prepare_presets(self, key, pack):
-        """Describe presets that were imported before Yadam read their contents."""
+    def describe_designs(self, members, archive):
+        entries = archive.infolist()
+        for item in members:
+            if not undescribed_design(item):
+                continue
+            describe_design(item, None)
+            if not item.get("locked") and item["size"] <= MAX_DESIGN:
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
+                    with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
+                        with unpacked(stream) as copy:
+                            describe_design(item, copy)
+
+    def cover(self, asset_id, page=1):
+        """A picture inside a design file. All of them are kept, because large files take a while to read."""
+        key, _, item = self.get(asset_id)
+        folder = self.directory(key) / "covers"
+        name = asset_id.partition("~")[2] or "root"
+        saved = folder / (name if page == 1 else f"{name}-{page}")
+        if saved.is_file():
+            return saved.read_bytes()
+        with self.open(asset_id) as stream:
+            if key == asset_id:
+                pages = read_pages(item["ext"], stream)
+            else:
+                with unpacked(stream) as copy:
+                    pages = read_pages(item["ext"], copy)
+        if not 1 <= page <= len(pages):
+            raise KeyError(asset_id)
+        # A full or read-only disk is no reason to show nothing.
+        with suppress(OSError):
+            for number, data in enumerate(pages, 1):
+                write_bytes(folder / (name if number == 1 else f"{name}-{number}"), data)
+        return pages[page - 1]
+
+    def prepare_contents(self, key, pack):
+        """Describe presets and design files that were imported before Yadam read their contents."""
         items = pack["members"] or [pack["root"]]
-        if not any(map(undescribed, items)):
+        if not any(undescribed(item) or undescribed_design(item) for item in items):
             return
         items = [dict(item) for item in items]
         original = self.original(key, pack)
         if pack["members"]:
             with self.contents(key, pack) as archive:
                 self.describe_presets(items, archive)
+                self.describe_designs(items, archive)
         else:
             with original.open("rb") as stream:
-                describe_preset(items[0], stream)
+                if undescribed(items[0]):
+                    describe_preset(items[0], stream)
+                else:
+                    describe_design(items[0], stream)
         with self.lock:
             self.save(key, {**self.packs[key], **({"members": items} if pack["members"] else {"root": items[0]})})
 
@@ -317,7 +363,7 @@ class Library:
                     with self.lock:
                         pack = {**self.packs[key], **{field: found[field] for field in ("members", "name", "source", "detected", "warning")}}
                         self.save(key, pack)
-                self.prepare_presets(key, pack)
+                self.prepare_contents(key, pack)
             except (OSError, ValueError, BadZipFile) as error:
                 print(f"Could not read {pack['root']['name']}: {error}", flush=True)
             if not pack["members"] or "extracted" in pack:
@@ -523,7 +569,7 @@ class Library:
         with self.lock:
             within = [{"id": entry_id, "name": entry["name"]} for entry_id, entry in self.collections.items()
                       if refs & set(entry["items"])]
-        return {**item, "source": self.source(source_id), "folder": folder, "collections": within,
+        return {**{field: value for field, value in item.items() if field != "cover"}, "source": self.source(source_id), "folder": folder, "collections": within,
                 "tags": pack["edits"].get(asset_id, []) if key != asset_id else pack["tags"],
                 "archivePath": pack.get("extracted", {}).get(asset_id) or next(iter(pack.get("placements", {}).values()), ""),
                 "companion": companion}
@@ -572,7 +618,7 @@ class Library:
         def param(name):
             return query.get(name, [""])[0]
         search = param("q").casefold().split()
-        group, source_id, folder, tag, usage = (param(name) for name in ("group", "source", "folder", "tag", "usage"))
+        group, source_id, folder, tag, usage, app = (param(name) for name in ("group", "source", "folder", "tag", "usage", "app"))
         try:
             page = max(1, int(param("page") or 1))
         except ValueError:
@@ -588,7 +634,7 @@ class Library:
         matching_families = {}
         preset_totals = {}
         matching_presets = {}
-        groups, sources, folders, tags, usages = {}, {}, {}, {}, {}
+        groups, sources, folders, tags, usages, apps = {}, {}, {}, {}, {}, {}
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
@@ -601,7 +647,7 @@ class Library:
                 continue
             unit = family or item["id"]
             own_tags = item_tags(pack, item)
-            result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred"}}
+            result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover"}}
             result.update(tags=own_tags, folder=place, source={field: source[field] for field in ("id", "name", "single")},
                           usage=pack.get("rights", {}).get("usage", ""), expires=pack.get("rights", {}).get("expires", ""))
             if item.get("fontDetails"):
@@ -614,13 +660,18 @@ class Library:
                                  item.get("fontFamily", ""), item.get("fontStyle", ""), *own_tags]).casefold()
             if not all(word in haystack for word in search):
                 continue
-            if not group or (kind not in MAIN_GROUPS if group == "Files" else kind == group):
+            own_app = APP_OF.get(item["ext"], "")
+            if (not group or (kind not in MAIN_GROUPS if group == "Files" else kind == group)) and (not app or app == own_app):
                 usages.setdefault(result["usage"] or "none", set()).add(unit)
             if usage and (result["usage"] or "none") != usage:
                 continue
             # Each facet counts what choosing it would show, so it ignores its own current choice.
             groups.setdefault(kind, set()).add(unit)
             if group and (kind in MAIN_GROUPS if group == "Files" else kind != group):
+                continue
+            if own_app:
+                apps.setdefault(own_app, set()).add(unit)
+            if app and app != own_app:
                 continue
             sources.setdefault((source["name"], source["id"]), set()).add(unit)
             for path in ([place] if family else parents(place)):
@@ -657,6 +708,8 @@ class Library:
             return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), loose_set and 1 + item["source"]["single"],
                     natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
                     natural(item["folder"]) if (source_id or loose_set) and not item.get("family") else [],
+                    # Files that can only be listed would tear the gallery apart.
+                    item["group"] == "Design" and not item["preview"],
                     natural(item.get("family", {}).get("name", item["name"])), item["id"])
         matches.sort(key=order)
         start = (page - 1) * PAGE_SIZE
@@ -669,6 +722,7 @@ class Library:
                 "folders": [{"path": path, "count": len(units)}
                             for path, units in sorted(folders.items(), key=lambda entry: [natural(part) for part in entry[0].split("/")]) if path],
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
+                "apps": {name: len(units) for name, units in sorted(apps.items())},
                 "usages": {name: len(units) for name, units in usages.items()},
                 "collection": collection and {"id": param("collection"), "name": collection["name"],
                                               "description": collection["description"], "count": len(refs)}}
@@ -736,6 +790,7 @@ class Library:
                                     "edits": {**target["edits"], **({member_id: tags} if tags else {})}})
             self.replace_reference(key, member_id)
             (self.directory(key) / "metadata.json").unlink()
+            shutil.rmtree(self.directory(key) / "covers", ignore_errors=True)
             del self.packs[key]
             for path in files:
                 path.unlink(missing_ok=True)

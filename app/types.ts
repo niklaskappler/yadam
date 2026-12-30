@@ -1,7 +1,7 @@
 // What the archive service answers. tests/contract.test.ts compares these types with real responses.
 
-export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Video" | "Audio";
-export type Group = MainGroup | "Adobe" | "Design" | "Documents" | "Templates" | "Archives" | "Other";
+export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "Video" | "Audio";
+export type Group = MainGroup | "Adobe" | "Documents" | "Links" | "Templates" | "Archives" | "Other";
 export type Preview = "" | "image" | "video" | "audio" | "font" | "pdf";
 export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
 export type Counts = Partial<Record<Group, number>>;
@@ -48,6 +48,10 @@ interface FileBase extends PresetFile {
   preview: Preview;
   /** Whether the name suggests a license, readme or receipt. */
   rights: boolean;
+  /** For design files with a picture of more than one page. */
+  pages?: number;
+  /** An Illustrator file that is also a PDF. */
+  pdf?: true;
   presetGroup?: string;
   fontFamily?: string;
   fontStyle?: string;
@@ -121,6 +125,8 @@ export interface Browse {
   sources: { id: string; name: string; count: number }[];
   folders: { path: string; count: number }[];
   tags: Record<string, number>;
+  /** Design files by the app that made them. */
+  apps: Record<string, number>;
   usages: Partial<Record<Exclude<Usage, ""> | "none", number>>;
   collection: Collection | null;
 }

@@ -32,6 +32,7 @@
 .media-open :is(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; }
 .media-vectors .media-open { background: var(--surface); }
 .media-vectors .media-open img { padding: 12%; object-fit: contain; }
+.media-design .media-open img { object-position: top; }
 .media-tile > p, .preset-tile > p { padding-top: 8px; font-size: 13px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-tile .select-button, .preset-tile .select-button { position: absolute; top: 8px; right: 8px; background: var(--surface); opacity: 0; }
 :is(.media-tile, .preset-tile):is(:hover, :focus-within) .select-button, .select-button[aria-pressed=true] { opacity: 1 !important; }
@@ -56,11 +57,26 @@
 .asset-layout aside > p { color: var(--muted); }
 .asset-layout .facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 .asset-stage { position: relative; display: grid; place-items: center; min-height: 0; border-radius: 16px; background: var(--canvas); overflow: hidden; }
-.asset-stage > :is(img, video) { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.asset-stage > img { padding: 16px; }
+.asset-stage > video { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.zoom-area { position: absolute; inset: 0; display: grid; place-items: center; place-content: center; overflow: hidden; cursor: zoom-in; user-select: none; touch-action: pan-y; }
+.zoom-area.zoomed { cursor: grab; touch-action: none; }
+.zoom-area.zoomed:active { cursor: grabbing; }
+.zoom-area img { display: block; }
+.asset-stage:has(.asset-pages) .zoom-area { bottom: 68px; }
+.zoom-bar { position: absolute; top: 12px; right: 12px; display: flex; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); overflow: hidden; }
+.zoom-bar button { min-width: 44px; height: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.zoom-bar button:nth-child(2) { min-width: 60px; }
+.zoom-bar button:hover:not(:disabled) { background: var(--field); }
+.zoom-bar button:nth-child(2):disabled { opacity: 1; }
+.zoom-bar :focus-visible { outline-offset: -2px; border-radius: 14px; }
 .asset-stage > pre { width: 100%; height: 100%; margin: 0; padding: 32px; overflow: auto; font: 13px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.asset-pages { position: absolute; left: 12px; right: 112px; bottom: 12px; display: flex; gap: 4px; overflow-x: auto; }
+.asset-pages button { flex: none; width: 44px; height: 44px; padding: 4px; border-radius: 14px; background: var(--surface); opacity: .6; }
+.asset-pages button:is(:hover, [aria-pressed=true]) { opacity: 1; }
+.asset-pages button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }
+.asset-pages img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .asset-steps { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; }
-.asset-steps button { width: 44px; height: 44px; border-radius: 14px; background: var(--surface); text-align: center; font-size: 18px; }
+.asset-steps button { width: 44px; height: 44px; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-align: center; font-size: 18px; }
 .asset-steps button:hover { background: var(--field); }
 
 @media (hover: none) { :is(.media-tile, .preset-tile) .select-button { opacity: 1; } }

@@ -23,6 +23,7 @@ Assets/Fonts/<Family>/…         fonts are grouped by family instead
   collections.json              your collections
   <xx>/<sha256>/metadata.json   one record for each imported file
   <xx>/<sha256>/contents.zip    a readable copy, only for RAR and 7z
+  <xx>/<sha256>/covers/         pictures from inside design files, created when first shown
 ```
 
 `Files/` and `.yadam/` are the source of truth. `Assets/` is created from them.
@@ -77,6 +78,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `archives.py` | Checksums, and RAR and 7z through `bsdtar` |
 | `fonts.py` | Font names, tags and families |
 | `presets.py` | Preset packs, chapters and covers |
+| `designs.py` | The pictures inside Figma, XD, Sketch, InDesign and Illustrator files |
 | `sources.py` | Source names, licenses and safe folder names |
 | `formats.py` | Known file types and how a file is described |
 | `fields.py` | Checks for values from the browser |
@@ -89,6 +91,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | File | Job |
 |---|---|
 | `browser.tsx` | The browse view. All filters are in the address. |
+| `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
 | `workspace-state.tsx` | Shared state, such as the selection and the preview photo |
 | `types.ts` | What the archive service answers. A test compares it with real responses. |
 | `api.ts` | Requests to the API, and labels |

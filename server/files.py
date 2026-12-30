@@ -19,6 +19,18 @@ def write_json(path, data):
             temporary.unlink(missing_ok=True)
 
 
+def write_bytes(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        temporary = Path(out.name)
+        try:
+            out.write(data)
+            out.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 def free_path(staged, desired, key):
     """The desired path, or a marked one when a different file already uses it."""
     with staged.open("rb") as stream:
