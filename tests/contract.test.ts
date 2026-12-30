@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import type { Browse, FamilyDetail, Upload } from "../app/types.ts";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+
+/** A ZIP without compression. The server reads sizes and checksums, so both have to be right. */
+function zip(files: Record<string, string>) {
+  const bodies: Buffer[] = [];
+  const directory: Buffer[] = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const [label, data] = [Buffer.from(name), Buffer.from(content)];
+    const shared = Buffer.alloc(26);
+    shared.writeUInt16LE(20, 0);
+    shared.writeUInt16LE(0x800, 2);
+    shared.writeUInt32LE(crc32(data), 10);
+    shared.writeUInt32LE(data.length, 14);
+    shared.writeUInt32LE(data.length, 18);
+    shared.writeUInt16LE(label.length, 22);
+    const place = Buffer.alloc(14);
+    place.writeUInt32LE(offset, 10);
+    bodies.push(Buffer.from("PK\x03\x04"), shared, label, data);
+    directory.push(Buffer.from("PK\x01\x02\x14\x00"), shared, place, label);
+    offset += 30 + label.length + data.length;
+  }
+  const entries = Buffer.concat(directory);
+  const end = Buffer.alloc(18);
+  end.writeUInt16LE(Object.keys(files).length, 4);
+  end.writeUInt16LE(Object.keys(files).length, 6);
+  end.writeUInt32LE(entries.length, 8);
+  end.writeUInt32LE(offset, 12);
+  return Buffer.concat([...bodies, entries, Buffer.from("PK\x05\x06"), end]);
+}
+
+function crc32(data: Buffer) {
+  let value = -1;
+  for (const byte of data) {
+    value ^= byte;
+    for (let bit = 0; bit < 8; bit++) value = value >>> 1 ^ (value & 1 ? 0xedb88320 : 0);
+  }
+  return ~value >>> 0;
+}
+
+test("the archive service answers what app/types.ts describes", async (context) => {
+  const folder = await mkdtemp(path.join(tmpdir(), "yadam-"));
+  const server = spawn(process.env.YADAM_PYTHON || "python3",
+    ["-m", "server", "--port", "0", "--archive", path.join(folder, "library"), "--input", path.join(folder, "input")],
+    { cwd: root, stdio: ["ignore", "pipe", "ignore"] });
+  context.after(async () => {
+    server.kill();
+    await once(server, "exit");
+    await rm(folder, { recursive: true });
+  });
+  const [line] = await once(createInterface({ input: server.stdout }), "line") as [string];
+  const address = `http://127.0.0.1:${line.match(/\d+$/)}/api/`;
+  async function call(place: string, options?: RequestInit): Promise<unknown> {
+    const response = await fetch(address + place, options);
+    assert.ok(response.ok, `${place}: ${response.status}`);
+    return response.json();
+  }
+  const upload = (name: string, body: string | Buffer) =>
+    call("upload?path=" + encodeURIComponent(name), { method: "PUT", body: typeof body === "string" ? body : new Uint8Array(body) }) as Promise<Upload>;
+  const post = (place: string, fields: object) => call(place, { method: "POST", body: JSON.stringify(fields) });
+
+  // Every kind of item, with and without the optional fields.
+  const loose = await upload("Mine/a.xmp", "<a/>");
+  const single = await upload("cover.svg", "<svg/>");
+  const pack = await upload("pack.zip", zip({ "Film/a.xmp": "<a/>", "Film/b.lrtemplate": 's = { type = "Develop" }', "Mono/c.xmp": "<c/>",
+    "Example-Bold.otf": "font", "notes.txt": "Notes", "LICENSE.txt": "MIT License" }));
+  const repeated = await upload("Mine/copy.xmp", "<c/>");
+  assert.ok(repeated.match, "The copy should be recognized.");
+  const rights = { usage: "personal", license: "MIT", holder: "Someone", url: "https://example.com", expires: "2030-01-31" };
+  await post("sources/" + pack.id, { rights, documents: [single.id], tags: ["Film"], usedIn: ["Website"], notes: "Bought" });
+  const { id: collection } = await post("collections", { name: "Best", add: ["set:" + pack.id, single.id] }) as { id: string };
+  const all = await call("assets") as Browse;
+  const font = all.items.find((item) => item.family);
+  assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
+  const family = await call("fonts/" + font.family.key) as FamilyDetail;
+
+  const answers: [type: string, value: unknown][] = [
+    ["Overview", await call("overview")],
+    ["Browse", all],
+    ["Browse", await call("assets?source=" + pack.id)],
+    ["Browse", await call("assets?collection=" + collection)],
+    ["AssetDetail", await call("assets/" + family.id)],
+    ["AssetDetail", await call("assets/" + loose.id)],
+    ["AssetDetail", await call(`assets/${pack.id}~1`)],
+    ["Source", await call("sources/" + pack.id)],
+    ["Source", await call("sources/" + encodeURIComponent("folder:Mine"))],
+    ["FamilyDetail", family],
+    ["Upload", pack],
+    ["Upload", repeated],
+    ["Inbox", await call("inbox")],
+    ["DuplicateGroup[]", await call("duplicates")],
+    ["Resolved", await post("duplicates", { source: "folder:Mine" })],
+  ];
+  // Written as literals, the answers are checked by the compiler for missing, wrong and unknown fields.
+  const types = path.join(root, "app/types.ts");
+  const program = `import type * as Api from ${JSON.stringify(types)};\n` + answers.map(([type, value], index) =>
+    `export const answer${index}: Api.${type} = ${JSON.stringify(value, null, 1)};\n`).join("");
+  const file = path.join(folder, "answers.ts");
+  await writeFile(file, program);
+  const check = spawnSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc"), "--ignoreConfig", "--noEmit", "--strict", "--skipLibCheck", "--types", "",
+    "--module", "esnext", "--moduleResolution", "bundler", "--allowImportingTsExtensions", file], { cwd: folder, encoding: "utf8" });
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+});

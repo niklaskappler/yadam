@@ -1,9 +1,11 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# npm skips the compiler without an error if its download fails, so check that it is there.
+RUN npm ci --no-audit --no-fund && npx --no-install tsc --version
 COPY . .
-RUN npx next build && rm -rf .next/cache node_modules/@next/swc-*
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npx next build && npm prune --omit=dev --no-audit --no-fund && rm -rf .next/cache node_modules/@next/swc-*
 
 FROM node:24-bookworm-slim
 RUN apt-get update \

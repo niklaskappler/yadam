@@ -4,7 +4,7 @@ Read [How Yadam works](architecture.md) first. It explains the two processes, th
 
 ## Set up
 
-You need Node.js 20.9 or later, Python 3.10 or later, and `bsdtar` for RAR and 7z. macOS includes `bsdtar`. On Debian and Ubuntu, install `libarchive-tools`. There are no Python packages to install.
+You need Node.js 22.18 or later, Python 3.10 or later, and `bsdtar` for RAR and 7z. macOS includes `bsdtar`. On Debian and Ubuntu, install `libarchive-tools`. There are no Python packages to install.
 
 ```sh
 git clone https://github.com/niklaskappler/yadam.git
@@ -21,17 +21,18 @@ The repository uses Git's SHA-256 object format. Git 2.42 or later is recommende
 
 | Command | Checks |
 |---|---|
-| `npm test` | Everything below |
+| `npm test` | Both test suites below |
 | `npm run test:server` | The archive service, with Python's `unittest` |
-| `npm run test:app` | Preset conversion and access rules, with Node's test runner |
-| `npm run build` | That the app compiles |
+| `npm run test:app` | Preset conversion, access rules and the API types, with Node's test runner |
+| `npm run typecheck` | The types of the app and its tests |
+| `npm run build` | The types, and that the app compiles |
 
 Run one file or one test:
 
 ```sh
 python3 -m unittest tests/test_fonts.py
 python3 -m unittest discover -s tests -k folders_line_up
-node --test tests/lrtemplate.test.mjs
+node --test tests/lrtemplate.test.ts
 ```
 
 Server tests use a temporary library. `LibraryCase` in `tests/support.py` provides one, with helpers to add files and archives. Build test files in code instead of adding real fonts or presets to the repository.
@@ -51,9 +52,11 @@ curl http://127.0.0.1:8900/api/overview
 
 **Add a field to records.** Old records do not have it. Read it with `.get()`, or fill it in `Library.prepare()`. Add a test that opens a record without the field.
 
-**Add an API route.** Add it to `dispatch` in `server/api.py`, and a test to `tests/test_api.py`. The app passes all `/api/` paths on.
+**Change what the API answers.** Update `app/types.ts` as well. `tests/contract.test.ts` starts the service and fails if a field is missing, unknown or has another type. Add new kinds of answers there.
 
-**Improve a preset preview.** Settings are read in `app/xmp-settings.js` and applied in `app/preset-render.js`. Compare the result with Lightroom.
+**Add an API route.** Add it to `dispatch` in `server/api.py`, a test to `tests/test_api.py`, and its answer to `app/types.ts`. The app passes all `/api/` paths on.
+
+**Improve a preset preview.** Settings are read in `app/xmp-settings.ts` and applied in `app/preset-render.ts`. Compare the result with Lightroom.
 
 ## Branches
 

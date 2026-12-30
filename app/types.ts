@@ -1,0 +1,230 @@
+// What the archive service answers. tests/contract.test.ts compares these types with real responses.
+
+export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Video" | "Audio";
+export type Group = MainGroup | "Adobe" | "Design" | "Documents" | "Templates" | "Archives" | "Other";
+export type Preview = "" | "image" | "video" | "audio" | "font" | "pdf";
+export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
+export type Counts = Partial<Record<Group, number>>;
+
+/** Empty until someone reviews the source. */
+export interface Rights {
+  usage?: Usage;
+  license?: string;
+  holder?: string;
+  url?: string;
+  /** An ISO date, or empty. */
+  expires?: string;
+}
+
+/** A license found in a bundled document. It is a suggestion, never a decision. */
+export interface Detected {
+  license?: string;
+  file?: string;
+  id?: string;
+}
+
+export interface SourceLink {
+  id: string;
+  name: string;
+  /** A single loose file, which is not a source of its own in the interface. */
+  single: boolean;
+}
+
+/** What it takes to read and preview a preset. */
+export interface PresetFile {
+  id: string;
+  name: string;
+  ext: string;
+  size: number;
+  locked?: true;
+  /** For .lrtemplate files: whether it holds a look, not export settings or the like. */
+  develop?: boolean;
+}
+
+interface FileBase extends PresetFile {
+  group: Group;
+  /** The archive the file is in. */
+  pack: string;
+  preview: Preview;
+  /** Whether the name suggests a license, readme or receipt. */
+  rights: boolean;
+  presetGroup?: string;
+  fontFamily?: string;
+  fontStyle?: string;
+  tags: string[];
+  folder: string;
+}
+
+export interface FontVariant {
+  id: string;
+  name: string;
+  fontStyle: string;
+  pack: string;
+  ext: string;
+  preview: Preview;
+}
+
+export interface FontFamily {
+  key: string;
+  name: string;
+  variants: FontVariant[];
+}
+
+export interface PresetSet {
+  id: string;
+  name: string;
+  count: number;
+  chapters: { path: string; count: number }[];
+  covers: PresetFile[];
+}
+
+interface Listed {
+  source: SourceLink;
+  usage: Usage;
+  expires: string;
+}
+
+export interface FileItem extends FileBase, Listed {
+  credit?: string;
+  fontKey?: string;
+  family?: undefined;
+  set?: undefined;
+}
+
+export interface FontItem extends Omit<FileItem, "family"> {
+  family: FontFamily;
+}
+
+/** All presets of one source, shown as one entry. */
+export interface PackItem extends Listed {
+  id: string;
+  name: string;
+  group: "Presets";
+  ext: "";
+  folder: "";
+  set: PresetSet;
+  family?: undefined;
+}
+
+export type Item = FileItem | FontItem | PackItem;
+
+export interface Browse {
+  items: Item[];
+  /** Entries in the list. A family or a pack counts as one. */
+  matches: number;
+  /** Assets, with every preset of a pack counted. */
+  found: number;
+  sets: number;
+  page: number;
+  pages: number;
+  groups: Counts;
+  sources: { id: string; name: string; count: number }[];
+  folders: { path: string; count: number }[];
+  tags: Record<string, number>;
+  usages: Partial<Record<Exclude<Usage, ""> | "none", number>>;
+  collection: Collection | null;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  description: string;
+  count: number;
+}
+
+export interface SourceSummary {
+  id: string;
+  name: string;
+  added: string;
+  groups: Counts;
+  rights: Rights;
+  detected: Detected;
+}
+
+export interface Overview {
+  groups: Counts;
+  tags: Record<string, number>;
+  sources: SourceSummary[];
+  collections: Collection[];
+}
+
+export interface DocumentLink {
+  id: string;
+  name: string;
+  locked?: true;
+}
+
+export interface Source extends SourceSummary {
+  files: number;
+  original: { id: string; name: string; size: number; path: string } | null;
+  url: string;
+  notes: string;
+  tags: string[];
+  usedIn: string[];
+  warning: string;
+  extracted: string[];
+  bundled: DocumentLink[];
+  documents: DocumentLink[];
+}
+
+export interface AssetDetail extends FileBase {
+  path: string;
+  inferred: string[];
+  fontDetails?: Record<string, string>;
+  source: Source;
+  collections: { id: string; name: string }[];
+  archivePath: string;
+  /** An image or PDF with the same name, to show for a file without a preview. */
+  companion: string;
+}
+
+export interface FamilyDetail {
+  id: string;
+  family: FontFamily;
+}
+
+/** Where an asset that is already in the library can be found. */
+export interface Place {
+  source: string;
+  name: string;
+  folder: string;
+  file: string;
+}
+
+export interface Upload {
+  id: string;
+  added: boolean;
+  match?: Place | null;
+}
+
+export interface Duplicate {
+  path: string;
+  match: Place;
+}
+
+export interface Inbox {
+  path: string;
+  running: boolean;
+  added?: number;
+  skipped?: number;
+  errors?: string[];
+  duplicates?: Duplicate[];
+}
+
+export interface DuplicateGroup {
+  source: string;
+  name: string;
+  single: boolean;
+  archive: string;
+  archiveName: string;
+  archiveFile: string;
+  count: number;
+  total: number;
+  size: number;
+  files: { id: string; path: string; match: string }[];
+}
+
+export interface Resolved {
+  removed: number;
+  kept: { path: string; reason: string }[];
+}

@@ -53,7 +53,7 @@ Open `http://<server>:8765`. To store the library on a NAS, or to use Dokploy, s
 
 ### On your computer
 
-You need Node.js 20.9 or later and Python 3.10 or later. RAR and 7z also need `bsdtar`, which macOS includes. On Debian and Ubuntu, install `libarchive-tools`.
+You need Node.js 22.18 or later and Python 3.10 or later. RAR and 7z also need `bsdtar`, which macOS includes. On Debian and Ubuntu, install `libarchive-tools`.
 
 ```sh
 npm ci
@@ -102,6 +102,6 @@ If Yadam is useful to you, a star helps others find it.
 
 ## Credits
 
-The preview photos in `public/specimens/` come from [Unsplash](https://unsplash.com/license). Each photographer is credited in the app and in `app/specimen-photos.js`. The screenshots show presets from [hstockeb/film-simulations-and-presets](https://github.com/hstockeb/film-simulations-and-presets) (CC BY 4.0) and [EmulsionPresets](https://github.com/peva3/EmulsionPresets), and the fonts Bricolage Grotesque, Fraunces and Instrument Serif from [Google Fonts](https://github.com/google/fonts) (SIL Open Font License).
+The preview photos in `public/specimens/` come from [Unsplash](https://unsplash.com/license). Each photographer is credited in the app and in `app/specimen-photos.ts`. The screenshots show presets from [hstockeb/film-simulations-and-presets](https://github.com/hstockeb/film-simulations-and-presets) (CC BY 4.0) and [EmulsionPresets](https://github.com/peva3/EmulsionPresets), and the fonts Bricolage Grotesque, Fraunces and Instrument Serif from [Google Fonts](https://github.com/google/fonts) (SIL Open Font License).
 
 Adobe and Lightroom are trademarks of Adobe Inc. Yadam is not affiliated with Adobe.
