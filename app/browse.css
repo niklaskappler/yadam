@@ -78,6 +78,12 @@
 .saved-searches li { display: flex; align-items: center; gap: 16px; }
 .saved-searches li a { flex: 1; }
 
+.versions h3 { padding-bottom: 6px; color: var(--muted); font-size: 15px; font-weight: 400; }
+.versions .pick-list { margin-bottom: 8px; }
+.versions [aria-current] span { font-weight: 700; }
+.versions span { overflow-wrap: anywhere; }
+.integrity-problems { margin: 12px 0; }
+
 .trash-lines { margin-top: 12px; border-top: 1px solid var(--ink); }
 .trash-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 160px 104px 260px; align-items: center; gap: 16px; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .trash-lines li > div:first-child { display: grid; overflow-wrap: anywhere; }

@@ -77,6 +77,8 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `photos.py` | Size, camera, date and keywords inside images |
 | `searches.py` | Saved searches |
 | `reminders.py` | Licenses that end soon, and restricted files in collections |
+| `versions.py` | Versions of the same file, found by name or chosen by people |
+| `integrity.py` | Checks once a month that the originals are undamaged |
 | `selection.py` | Changes to many assets at once: tags and rights |
 | `trash.py` | Moves to the trash, restores, and deletes for good on request |
 | `duplicates.py` | Finds loose copies of archived files and removes them on request |
@@ -127,6 +129,8 @@ The API is made for the app and can change between versions. Paths are the same 
 | `POST /api/trash/restore` | Take entries out of the trash |
 | `GET`, `POST /api/duplicates` | Loose copies of archived files, remove them for one source |
 | `POST /api/collections`, `POST`, `DELETE /api/collections/<id>` | Create, change and delete collections |
+| `POST /api/versions`, `/api/versions/separate` | Group files as versions, or separate them |
+| `GET`, `POST /api/integrity` | Whether the originals are undamaged, check them now |
 | `POST /api/searches`, `DELETE /api/searches/<id>` | Save and remove searches |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |
 | `GET /api/health` | Whether the storage is available |

@@ -21,6 +21,7 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
         server.library = library
         Thread(target=library.prepare, daemon=True).start()
+        Thread(target=library.integrity.watch, daemon=True).start()
         print(f"Archive service ready on port {server.server_port}", flush=True)
         try:
             server.serve_forever()

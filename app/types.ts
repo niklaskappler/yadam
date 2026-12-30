@@ -89,6 +89,8 @@ interface Listed {
 }
 
 export interface FileItem extends FileBase, Listed {
+  /** How many versions this file stands for, if there are more. */
+  versions?: number;
   credit?: string;
   fontKey?: string;
   family?: undefined;
@@ -217,6 +219,37 @@ export interface Restored {
   restored: number;
 }
 
+export interface IntegrityReport {
+  running: boolean;
+  done: number;
+  total: number;
+  /** Stored originals, and how many of them were checked so far. */
+  originals: number;
+  checked: number;
+  /** An ISO date, or empty. */
+  last: string;
+  problems: { id: string; name: string; path: string; problem: "missing" | "changed" }[];
+}
+
+/** How many files belong together after a change. */
+export interface VersionCount {
+  versions: number;
+}
+
+export interface Version {
+  id: string;
+  name: string;
+  ext: string;
+  group: Group;
+  size: number;
+  preview: Preview;
+  locked?: true;
+  pdf?: true;
+  pages?: number;
+  /** An ISO date. */
+  added: string;
+}
+
 export interface TrashItem {
   id: string;
   name: string;
@@ -280,6 +313,8 @@ export interface AssetDetail extends FileBase {
   archivePath: string;
   /** An image or PDF with the same name, to show for a file without a preview. */
   companion: string;
+  /** The newest first. Empty if there is only one. */
+  versions: Version[];
 }
 
 export interface FamilyDetail {

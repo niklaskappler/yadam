@@ -77,6 +77,9 @@ export function SelectionBar({ collection, shown = [], onChanged }: { collection
         try { await request("collections/" + favorites, post({ add: refs })); changed(); } catch (error) { setMessage(messageOf(error)); }
       }}>Favorite</button>}
       <button type="button" onClick={() => setOpen("collection")}>Add to collection</button>
+      {refs.length > 1 && !refs.some((ref) => /^(family|set):/.test(ref)) && <button type="button" onClick={async () => {
+        try { await request("versions", post({ items: refs })); changed(); } catch (error) { setMessage(messageOf(error)); }
+      }}>Keep as versions</button>}
       <button type="button" onClick={() => setOpen("tags")}>Tag</button>
       <button type="button" onClick={() => setOpen("rights")}>Set rights</button>
       {collection && <button type="button" onClick={async () => {

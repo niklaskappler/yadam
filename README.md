@@ -34,6 +34,8 @@ Yadam keeps every download as an untouched original, organizes what is inside, a
 - **Rights in one place.** Record licenses, receipts, expiry dates and where an asset was used.
 - **Duplicates found by content**, even when one copy is inside an archive.
 - **Every file in its folder.** Browse the original structure as a list or with previews.
+- **Versions.** `logo_v1` and `logo_v2` appear as one asset.
+- **Damage check.** Yadam reads its originals once a month and tells you if one is missing or damaged.
 - **Photo details, favorites and saved searches.** Filter by camera and year, and keep a search for later.
 - **Trash and bulk editing.** Tag, license or remove many files at once, and undo it.
 - **Collections** group assets from any source.

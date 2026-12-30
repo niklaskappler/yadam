@@ -21,6 +21,7 @@ from .fields import as_url, strings, text, web_address
 from .files import free_path, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
+from .integrity import Integrity
 from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .reminders import expiring, restrictions
@@ -28,6 +29,7 @@ from .searches import Searches
 from .selection import refs_of
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 from .trash import Trash, is_hidden
+from .versions import Versions
 
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
@@ -64,6 +66,8 @@ class Library:
         if self.collections_file.exists():
             self.collections = json.loads(self.collections_file.read_text(encoding="utf-8"))
         self.searches = Searches(self)
+        self.versions = Versions(self)
+        self.integrity = Integrity(self)
         self.scan_state = {"running": False}
         manifests = [*archive.glob("[0-9a-f][0-9a-f]/*/metadata.json"),
                      *(archive / ".yadam").glob("[0-9a-f][0-9a-f]/*/metadata.json")]
@@ -220,7 +224,7 @@ class Library:
             if not keep and root["ext"] not in READABLE:
                 with self.lock:
                     known = self.packs.get(key)
-                if known and not known.get("trashed") and not needs_context(root) and self.original(key, known).is_file():
+                if known and not known.get("trashed") and not needs_context(root) and self.original(key, known).is_file() and not self.integrity.problem(key):
                     return key, False
                 if not known and (twin := self.duplicates.twin(root, checksum, path)):
                     return twin, False
@@ -263,7 +267,11 @@ class Library:
                                     and other["origins"][0].startswith(path.split("/")[0] + "/")), {})
                     pack.update({field: sibling[field] for field in ("name", "rights", "usedIn", "documents", "notes", "tags")
                                  if field in sibling}, source=url or sibling.get("source", ""))
-                updated = self.store_original(original, path, key, prior or pack)
+                known = prior or pack
+                if self.integrity.problem(key):
+                    # The damaged copy stays where it is, but the new one takes its place in the record.
+                    known = {**known, "placements": {}}
+                updated = self.store_original(original, path, key, known)
                 # Adding a file again takes it out of the trash.
                 restored = bool(updated.get("trashed"))
                 if restored:
@@ -273,6 +281,7 @@ class Library:
                     copy.replace(self.directory(key) / "contents.zip")
                 if updated is not prior:
                     self.save(key, updated)
+        self.integrity.repaired(key)
         self.extract(key)
         return key, prior is None or restored
 
@@ -595,6 +604,8 @@ class Library:
                           if candidate["preview"] in {"image", "pdf"} and candidate["id"] != asset_id
                           and candidate["path"].rsplit(".", 1)[0] == item["path"].rsplit(".", 1)[0]), "")
         _, rows = self.entries()
+        versions = self.versions.find(rows).get(asset_id, [])
+        by_id = {row["id"]: (owner, row) for _, _, owner, row, _ in rows if row["id"] in versions}
         source_id, folder = next(((source["id"], folder) for source, _, _, row, folder in rows
                                   if row["id"] == asset_id), (key, ""))
         family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
@@ -606,7 +617,9 @@ class Library:
         return {**{field: value for field, value in item.items() if field != "cover"}, "source": self.source(source_id), "folder": folder, "collections": within,
                 "tags": pack["edits"].get(asset_id, []) if key != asset_id else pack["tags"],
                 "archivePath": pack.get("extracted", {}).get(asset_id) or next(iter(pack.get("placements", {}).values()), ""),
-                "companion": companion}
+                "companion": companion,
+                "versions": [{**{field: by_id[version][1][field] for field in ("id", "name", "ext", "group", "size", "preview", "locked", "pdf", "pages") if field in by_id[version][1]},
+                              "added": by_id[version][0].get("added", "")} for version in versions]}
 
     def font_family(self, key):
         with self.lock:
@@ -625,11 +638,12 @@ class Library:
         counts = {source_id: {} for source_id in sources}
         packs = {}
         refs = set()
+        versions = self.versions.find(rows)
         for source, _, pack, item, _ in rows:
             refs |= refs_of(source, item)
             kind = item["group"]
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
-            unit = family or item["id"]
+            unit = family or versions.get(item["id"], [item["id"]])[0]
             counts[source["id"]].setdefault(kind, set()).add(unit)
             groups.setdefault(kind, set()).add(unit)
             packs.setdefault(source["id"], pack)
@@ -698,6 +712,8 @@ class Library:
         matching_presets = {}
         groups, sources, folders, tags, usages, apps, cameras, years = {}, {}, {}, {}, {}, {}, {}, {}
         rights = []
+        versions = self.versions.find(rows)
+        shown = {}
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
@@ -708,7 +724,7 @@ class Library:
                 preset_totals[source["id"]] = preset_totals.get(source["id"], 0) + 1
             if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else ""}:
                 continue
-            unit = family or item["id"]
+            unit = family or versions.get(item["id"], [item["id"]])[0]
             if collection:
                 rights.append((pack.get("rights", {}).get("usage", ""), pack.get("rights", {}).get("expires", "")))
             photo = item.get("photo", {})
@@ -753,10 +769,14 @@ class Library:
                 matching_families.setdefault(family, []).append(result)
             elif in_set and not source_id:
                 matching_presets.setdefault(source["id"], []).append(result)
+            elif item["id"] in versions:
+                shown[item["id"]] = {**result, "versions": len(versions[item["id"]])}
             else:
                 matches.append(result)
         for family, candidates in matching_families.items():
             matches.append(describe_family(family, families[family], candidates))
+        # The newest version that matches stands for the others.
+        matches.extend(result for asset_id, result in shown.items() if next(version for version in versions[asset_id] if version in shown) == asset_id)
         found = len(matches)
         sets = 0
         for key, presets in matching_presets.items():
@@ -871,6 +891,7 @@ class Library:
         return ""
 
     def replace_reference(self, before, after):
+        self.versions.replace(before, after)
         if any(before in entry["items"] for entry in self.collections.values()):
             self.save_collections({key: {**entry, "items": list(dict.fromkeys(after if item == before else item for item in entry["items"]))}
                                    for key, entry in self.collections.items()})

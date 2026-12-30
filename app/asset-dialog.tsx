@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dateLabel, displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
+import { countLabel, dateLabel, displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
 import { FavoriteButton } from "./collections";
 import { Dialog } from "./dialog";
 import { SourceFacts } from "./rights";
-import type { AssetDetail, FileItem, PhotoDetails } from "./types";
+import type { AssetDetail, FileItem, PhotoDetails, Version } from "./types";
 import { useWorkspace } from "./workspace-state";
 import { ZoomImage } from "./zoom-image";
 
@@ -63,6 +63,16 @@ function Stage({ item }: { item: AssetDetail }) {
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
 
+function Versions({ detail, onOpen, onSaved }: { detail: AssetDetail; onOpen: (version: Version) => void; onSaved: () => void }) {
+  const [message, setMessage] = useState("");
+  return <section className="versions"><h3>{countLabel("Versions", detail.versions.length)}</h3>
+    <ul className="pick-list">{detail.versions.map((version) => <li key={version.id}>
+      <button type="button" aria-current={version.id === detail.id ? "true" : undefined} onClick={() => onOpen(version)}><span>{version.name}</span><small>{dateLabel(version.added)}</small></button></li>)}</ul>
+    <button type="button" className="text-button" onClick={async () => {
+      try { await request("versions/separate", post({ items: [detail.id] })); onSaved(); } catch (error) { setMessage(messageOf(error)); }
+    }}>These are not versions</button><p role="status">{message}</p></section>;
+}
+
 function PhotoFacts({ photo }: { photo: PhotoDetails }) {
   const facts = { Size: photo.width && photo.height && `${photo.width} × ${photo.height} pixels`, Camera: photo.camera, Lens: photo.lens, Settings: photo.settings,
     Taken: photo.taken && dateLabel(photo.taken), Keywords: photo.keywords?.join(", ") };
@@ -70,8 +80,11 @@ function PhotoFacts({ photo }: { photo: PhotoDetails }) {
   return <dl className="facts">{Object.entries(facts).map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose: () => void; onMove: (step: number) => void }) {
+export function AssetDialog({ item: listed, onClose, onMove }: { item: FileItem; onClose: () => void; onMove: (step: number) => void }) {
   const { revision, refresh, moveToTrash } = useWorkspace();
+  const [version, setVersion] = useState<{ of: string; file: Version } | null>(null);
+  // Another asset starts with its newest version again.
+  const item = version?.of === listed.id ? version.file : listed;
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -110,6 +123,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
             }}>Move to trash</button>
           </div>
           {current.photo && <PhotoFacts photo={current.photo} />}
+          {current.versions.length > 0 && <Versions detail={current} onOpen={(file) => setVersion({ of: listed.id, file })} onSaved={refresh} />}
           <SourceFacts source={current.source} folder={current.folder} path={current.archivePath} collections={current.collections} onSaved={refresh} />
           <TagEditor key={current.id} item={current} onSaved={refresh} />
         </>}

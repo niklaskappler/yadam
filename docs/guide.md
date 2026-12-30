@@ -38,6 +38,10 @@ Yadam always previews and downloads from the original. The extracted copies are 
 - A document that is linked as proof of rights stays until you unlink it.
 - Adding a file again takes it out of the trash.
 
+## Damage
+
+While it runs, Yadam reads every original once a month and compares it with the file you added. **Originals** on the home page shows the result, and **Check now** starts a check. If a file is missing or damaged, restore it from your [backup](backup.md) or add it again.
+
 ## Rights
 
 Open **Review rights** on a source to record its usage, license, rights holder, expiry date, license link and where you used it. Attach receipts or license files as proof. Yadam points out known licenses it finds in the bundled documents, but a source stays **Not reviewed** until you decide. Filter any type by its rights status.
@@ -58,6 +62,7 @@ The home page lists licenses that ended or end within 30 days. A collection tell
 - **Photo details:** Yadam reads size, camera, lens, settings, date and keywords from JPEG, PNG, WebP, TIFF and most raw files. Filter images by camera and year, search by camera or lens, and find keywords under **Tag**. The location is not read.
 - **Favorites:** mark an asset with ☆, or several with **Favorite** in the selection bar. They are a collection on the home page.
 - **Saved searches:** choose filters, for example favorites that are fonts for commercial use, then **Save this search**. It is always up to date.
+- **Versions:** files such as `logo_v1` and `logo_v2` in the same folder appear once, with the newest in front. Open it to see the others. Select files with different names and choose **Keep as versions** to group them, or **These are not versions** to separate them. **Files** always shows every file.
 - **Zoom:** open an image or design preview and click it to see it at actual size. Drag to move around, and click again to fit it. You can also pinch, scroll while holding Command or Ctrl, or press `+`, `-` and `0`.
 - Select assets with **+**, then add them to a collection, tag them, set their rights or move them to the trash. Rights belong to a source, so setting them changes every file of that source.
 - RAR and 7z archives work like ZIPs. Reading them needs `bsdtar`, which is part of macOS. Archives inside other archives, encrypted files and other proprietary formats are listed without a preview.

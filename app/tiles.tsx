@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { displayName, sizeLabel } from "./api";
+import { countLabel, displayName, sizeLabel } from "./api";
 import { SelectButton } from "./collections";
 import type { FileItem } from "./types";
 
@@ -25,7 +25,7 @@ export function MediaTile({ item, onOpen }: TileProps) {
         <img src={url} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)}
           onLoad={(event) => fit(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />}
     </button>
-    <p title={item.name}>{item.name}</p>
+    <p title={item.name}>{item.name}{item.versions && <small>, {countLabel("Versions", item.versions)}</small>}</p>
     <SelectButton item={item} name={item.name} />
   </li>;
 }
@@ -43,7 +43,7 @@ export function FileLine({ item, onOpen }: TileProps) {
       <span className="play-progress" style={{ width: progress * 100 + "%" }} />
     </>}
     <button type="button" className="file-open" onClick={onOpen}>
-      <strong>{displayName(item)}</strong><span>{item.folder || item.source.name}</span><span>{item.ext.toUpperCase()}</span><span>{sizeLabel(item.size)}</span>
+      <strong>{displayName(item)}{item.versions && <small>, {countLabel("Versions", item.versions)}</small>}</strong><span>{item.folder || item.source.name}</span><span>{item.ext.toUpperCase()}</span><span>{sizeLabel(item.size)}</span>
     </button>
     <SelectButton item={item} name={item.name} />
   </li>;
