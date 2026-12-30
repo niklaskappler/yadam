@@ -18,17 +18,18 @@ See every preset on a photo. Type with every font. Know what you may use.
 
 ![A film preset compared with the original photo, next to its settings](docs/editor.jpg)
 
+| [![Preset packs, with a cover that shows several presets on one photo](docs/packs.jpg)](docs/packs.jpg) | [![The same words set in several fonts](docs/fonts.jpg)](docs/fonts.jpg) | [![A form to record the license and permitted use of a source](docs/rights.jpg)](docs/rights.jpg) |
+|:---:|:---:|:---:|
+| **See a whole pack at once** | **Try your words in every font** | **Know what you may use** |
+
 ## Why Yadam
 
 You bought the font bundle, downloaded forty preset packs and saved the license somewhere. Two years later they are ZIPs in five folders, and nobody knows what is inside or whether it may be used for a client.
 
 Yadam keeps every download as an untouched original, organizes what is inside, and remembers where it came from and how you may use it.
 
-| | |
-|---|---|
-| ![Preset packs, each with a cover that shows several of its presets](docs/packs.jpg) | ![A large font specimen on a photo](docs/fonts.jpg) |
-| **Presets by pack.** Every `.xmp` and `.lrtemplate` on one photo, or on your own. Adjust a preset and export a copy. | **Fonts by family.** Type directly on any font, installed or not. |
-
+- **Presets by pack.** See every `.xmp` and `.lrtemplate` on one photo, or on your own. Adjust a preset and export a copy.
+- **Fonts by family.** Type directly on any font, installed or not.
 - **Originals stay original.** ZIP, RAR and 7z archives are stored read-only. Their contents are extracted into tidy folders for other apps.
 - **Rights in one place.** Record licenses, receipts, expiry dates and where an asset was used.
 - **Duplicates found by content**, even when one copy is inside an archive.
@@ -82,11 +83,12 @@ Without a password, everyone who can reach Yadam can view, change and delete ass
 
 ## Planned
 
+- Import fonts from public providers such as Google Fonts
 - A Mac app that activates fonts and places presets in Lightroom
 - Waveforms for audio and scrubbing for video
 - Reading archives inside other archives
 
-Is something missing? [Suggest a feature](https://github.com/niklaskappler/yadam/issues/new/choose).
+The [roadmap](docs/roadmap.md) has the details. Is something missing? [Suggest a feature](https://github.com/niklaskappler/yadam/issues/new/choose).
 
 ## Contribute
 
@@ -100,6 +102,6 @@ If Yadam is useful to you, a star helps others find it.
 
 ## Credits
 
-The preview photos in `public/specimens/` come from [Unsplash](https://unsplash.com/license). Each photographer is credited in the app and in `app/specimen-photos.js`. The screenshots show presets from [hstockeb/film-simulations-and-presets](https://github.com/hstockeb/film-simulations-and-presets) (CC BY 4.0) and [EmulsionPresets](https://github.com/peva3/EmulsionPresets), and [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay (SIL Open Font License).
+The preview photos in `public/specimens/` come from [Unsplash](https://unsplash.com/license). Each photographer is credited in the app and in `app/specimen-photos.js`. The screenshots show presets from [hstockeb/film-simulations-and-presets](https://github.com/hstockeb/film-simulations-and-presets) (CC BY 4.0) and [EmulsionPresets](https://github.com/peva3/EmulsionPresets), and the fonts Bricolage Grotesque, Fraunces and Instrument Serif from [Google Fonts](https://github.com/google/fonts) (SIL Open Font License).
 
 Adobe and Lightroom are trademarks of Adobe Inc. Yadam is not affiliated with Adobe.
