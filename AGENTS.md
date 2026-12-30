@@ -24,7 +24,8 @@ YADAM_PORT=8799 YADAM_ARCHIVE=/tmp/yadam YADAM_INPUT=/tmp/yadam-input npm run de
 
 ## Rules that must stay true
 
-- Originals in `Files/` are never changed. Everything in `Assets/` can be created again.
+- The content of originals in `<Type>/raw/` never changes. People can move and rename them. Everything in `<Type>/unpacked/` can be created again.
+- The folders for each type, `raw` and `unpacked` always stay. The rules are in `server/folders.py`.
 - Nothing is deleted unless the user asks for it. Before a duplicate is removed, the archived content is checked again.
 - An existing file is never overwritten by different content. Use `write_json` and `free_path` in `server/files.py`.
 - Paths from uploads and archives are untrusted. Use `import_path` and `safe_part`, and check that the result is inside the library.

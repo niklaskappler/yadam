@@ -43,14 +43,14 @@ export function PresetBar({ reference, busy, photoError, changePhoto, choosePhot
   </div>;
 }
 
-export function PresetTile({ item, reference }: { item: FileItem; reference: Reference | null }) {
-  const tile = useRef<HTMLLIElement>(null);
+/** A photo with the settings of a preset. While someone points at it, the part to the left shows the original. */
+export function PresetPicture({ item, reference }: { item: FileItem; reference: Reference | null }) {
+  const frame = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const near = useNear(tile);
+  const near = useNear(frame);
   const [settings, setSettings] = useState<ParsedXmp | null>(null);
   const [error, setError] = useState(item.size ? "" : "This preset file is empty");
   const [ready, setReady] = useState(false);
-  const name = displayName(item);
 
   useEffect(() => {
     if (!near || settings || error) return;
@@ -77,15 +77,19 @@ export function PresetTile({ item, reference }: { item: FileItem; reference: Ref
     return () => { active = false; setReady(false); };
   }, [near, settings, reference]);
 
-  return <li ref={tile} className="preset-tile">
-    <Link href={"/presets/" + encodeURIComponent(item.id)} prefetch={false} aria-label={`Open ${name}`}
-      onPointerMove={(event) => {
-        const bounds = event.currentTarget.getBoundingClientRect();
-        event.currentTarget.style.setProperty("--split", (event.clientX - bounds.left) / bounds.width * 100 + "%");
-      }}>
-      {error ? <span className="tile-note">{error}</span> : near && <canvas ref={canvas} className={ready ? "ready" : ""} />}
-      {near && ready && reference && <img src={reference.photo.image} alt="" />}
-    </Link>
+  return <span ref={frame} className="preset-picture" onPointerMove={(event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--split", (event.clientX - bounds.left) / bounds.width * 100 + "%");
+  }}>
+    {error ? <span className="tile-note">{error}</span> : near && <canvas ref={canvas} className={ready ? "ready" : ""} />}
+    {near && ready && reference && <img src={reference.photo.image} alt="" draggable={false} />}
+  </span>;
+}
+
+export function PresetTile({ item, reference }: { item: FileItem; reference: Reference | null }) {
+  const name = displayName(item);
+  return <li className="preset-tile">
+    <Link href={"/presets/" + encodeURIComponent(item.id)} prefetch={false} aria-label={`Open ${name}`}><PresetPicture item={item} reference={reference} /></Link>
     <p title={name}>{name}</p>
     <SelectButton item={item} name={name} />
   </li>;

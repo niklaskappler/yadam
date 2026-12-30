@@ -33,6 +33,8 @@ interface WorkspaceValue {
   select: (refs: string[]) => void;
   clearSelected: () => void;
   moveToTrash: (refs: string[]) => Promise<Trashed>;
+  /** Offers to undo what is in the trash now. */
+  showTrashed: (result: Trashed) => void;
   /** What was moved to the trash last, until the notice is closed. */
   trashed: Trashed | null;
   closeTrashed: () => void;
@@ -80,11 +82,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  async function moveToTrash(refs: string[]) {
-    const result = await request<Trashed>("trash", post({ items: refs }));
+  function showTrashed(result: Trashed) {
     setTrashed(result);
     setSelected(new Set<string>());
     refresh();
+  }
+
+  async function moveToTrash(refs: string[]) {
+    const result = await request<Trashed>("trash", post({ items: refs }));
+    showTrashed(result);
     return result;
   }
 
@@ -179,7 +185,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   return <Workspace.Provider value={{ overview, revision, refresh, selected, toggleSelected, select: (refs) => setSelected((current) => new Set([...current, ...refs])),
-    clearSelected: () => setSelected(new Set<string>()), moveToTrash, trashed, closeTrashed: () => setTrashed(null), specimen, specimenFor, backgroundFor,
+    clearSelected: () => setSelected(new Set<string>()), moveToTrash, showTrashed, trashed, closeTrashed: () => setTrashed(null), specimen, specimenFor, backgroundFor,
     updateSpecimen, updateFamilySpecimen, chooseImage, cycleBackground }}>
     {children}
   </Workspace.Provider>;

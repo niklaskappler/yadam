@@ -67,6 +67,18 @@ class ApiTest(LibraryCase):
         self.json("PUT", "/pictures/" + "0" * 64, {"failed": True}, 404)
         self.json("GET", "/thumbnail/" + "0" * 64, status=404)
 
+    def test_files_can_be_organized(self):
+        key = self.upload("Client/logo.svg", b"<svg/>")["id"]
+        self.assertEqual(self.json("POST", "/api/files/folder", {"path": "Vectors/raw", "name": "Logos"}, 201), {"path": "Vectors/raw/Logos"})
+        moved = self.json("POST", "/api/files/move", {"paths": ["Vectors/raw/Client/logo.svg"], "to": "Vectors/raw/Logos"})
+        self.assertEqual(moved, {"paths": ["Vectors/raw/Logos/logo.svg"], "kept": []})
+        self.assertEqual(self.json("POST", "/api/files/copy", {"paths": moved["paths"], "to": "Vectors/raw"})["paths"], ["Vectors/raw/logo.svg"])
+        self.assertEqual(self.json("POST", "/api/files/rename", {"path": "Vectors/raw/Logos", "name": "Marks"}), {"path": "Vectors/raw/Marks"})
+        self.assertEqual(self.json("GET", "/api/files?path=Vectors/raw")["folders"][1]["count"], 1)
+        self.assertEqual(self.json("POST", "/api/files/trash", {"paths": ["Vectors/raw"]}, 400)["error"], "Vectors/raw belongs to the structure of the library and cannot be deleted.")
+        self.assertEqual(self.json("POST", "/api/files/trash", {"paths": ["Vectors/raw/Marks", "Vectors/raw/logo.svg"]})["items"], [key])
+        self.json("GET", "/api/files?path=../..", status=404)
+
     def test_design_files_answer_with_the_picture_inside(self):
         picture = b"\x89PNG\r\n\x1a\nexample"
         key, data = self.add_zip("App.fig", {"canvas.fig": "fig-kiwi", "thumbnail.png": picture})

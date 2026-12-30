@@ -7,7 +7,7 @@ import { useWorkspace } from "./workspace-state";
 
 /** Offers to move files from the folders of earlier versions. Without them it shows nothing. */
 export function OldFolders() {
-  const { revision } = useWorkspace();
+  const { revision, refresh } = useWorkspace();
   const [report, setReport] = useState<LayoutReport | null>(null);
   const [message, setMessage] = useState("");
   const running = report?.running;
@@ -18,6 +18,8 @@ export function OldFolders() {
     const timer = running ? setInterval(load, 1000) : undefined;
     return () => { active = false; clearInterval(timer); };
   }, [revision, running]);
+  // Everything has a new place once the work is done.
+  useEffect(() => running ? refresh : undefined, [running, refresh]);
   if (!report || (!running && !report.left && !report.total)) return null;
   const { left, done, total, kept } = report;
   return <section className="home-section" aria-labelledby="folders"><h2 id="folders">Folders on disk</h2><div>

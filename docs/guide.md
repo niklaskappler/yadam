@@ -51,10 +51,35 @@ Open **Review rights** on a source to record its usage, license, rights holder, 
 
 The home page lists licenses that ended or end within 30 days. A collection tells you if it contains files that are not free for commercial use.
 
+## Files and folders
+
+**Files** shows the library as it is on disk. Switch between a list, a tree that opens in place, and previews. **All files** lists everything below the open folder at once. Search looks inside the open folder, and the column titles sort.
+
+Click to select, and double-click to open. Hold Shift or Command (Ctrl on Windows) to select more. Drag files and folders onto another folder to move them, with Alt to copy them. On a touchscreen, a tap opens, and **Select** starts a selection.
+
+| Key | Action |
+|---|---|
+| Arrows, with Shift | Go through the files, select a range |
+| Enter, Command ↑ | Open, go to the folder above |
+| Command C, X, V | Copy, cut and paste |
+| F2 | Rename |
+| Delete | Move to trash |
+| Command A, Escape | Select all, clear the selection |
+
+A few rules keep the library in order:
+
+- The folders for each type, and `raw` and `unpacked` inside them, always stay.
+- In `raw`, you can create folders, and move, copy, rename and delete whatever you like. Files stay with their type, so a font cannot go into `Images`. Documents can go anywhere.
+- `unpacked` belongs to your archives. You can move files there to the trash, but not rename or rearrange them. Use collections to group them.
+- Nothing is overwritten. If a name is taken, the new file gets a number.
+- Deleted files go to the trash. If the same file is also in another folder, only the copy is deleted, after Yadam has checked the other one.
+- Moving a file does not change its source, rights, tags or collections.
+- Files that you put into the folders without Yadam are not shown, and never deleted.
+
 ## Browse and preview
 
 - Every view has its own address, so back, forward and bookmarks work. Press `/` to search.
-- **Files** shows every file in its original folders, whatever its type. Switch between a list and previews, or choose **All files** to see everything below the open folder at once. Filter by type, sort, or search inside a folder.
+- **Files** is a file browser for the library folder. See [Files and folders](#files-and-folders).
 - **Fonts:** type directly on a specimen, or type once to preview all fonts. Switch between large specimens and a list. A family page shows every style and its characters.
 - **Presets:** a pack's cover shows up to six of its presets as strips of one photo. Search finds single presets inside packs, and a whole pack can be added to a collection. Inside a pack, each XMP is rendered on one shared photo. Hover to compare it with the original, or use your own photo. Open a preset to adjust it and export an edited copy. Older `.lrtemplate` presets work the same way and can be converted to XMP. Controls from before Lightroom 4 are translated approximately, and local adjustments are not converted. The rendering is an approximation in sRGB. Camera profiles, masks and unsupported settings stay in the XMP.
 - **Design files** show the preview their app saved inside. This works for Figma (`.fig`, `.jam`, `.deck`), Adobe XD, Sketch, InDesign and Illustrator. Photoshop files, and files without a saved preview, are listed by name. Filter by app at the side.

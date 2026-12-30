@@ -33,7 +33,7 @@ Yadam keeps every download as an untouched original, organizes what is inside, a
 - **Originals stay original.** ZIP, RAR and 7z archives are stored read-only. Their contents are extracted into tidy folders for other apps.
 - **Rights in one place.** Record licenses, receipts, expiry dates and where an asset was used.
 - **Duplicates found by content**, even when one copy is inside an archive.
-- **Every file in its folder.** Browse the original structure as a list or with previews.
+- **A real file browser.** Lists, trees and previews of the library folder, with drag and drop, copy and paste, and folders of your own.
 - **Versions.** `logo_v1` and `logo_v2` appear as one asset.
 - **Damage check.** Yadam reads its originals once a month and tells you if one is missing or damaged.
 - **Search by color** and find similar pictures.

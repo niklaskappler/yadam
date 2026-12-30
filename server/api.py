@@ -122,6 +122,14 @@ class Handler(BaseHTTPRequestHandler):
             elif self.command == "POST" and path == "/api/integrity":
                 library.integrity.start()
                 self.json(library.integrity.report(), 202)
+            elif self.command == "POST" and path == "/api/files/folder":
+                self.json(library.operations.create(self.fields()), 201)
+            elif self.command == "POST" and path in {"/api/files/move", "/api/files/copy"}:
+                self.json(library.operations.transfer(self.fields(), copy=path.endswith("copy")))
+            elif self.command == "POST" and path == "/api/files/rename":
+                self.json(library.operations.rename(self.fields()))
+            elif self.command == "POST" and path == "/api/files/trash":
+                self.json(library.operations.remove(self.fields()))
             elif self.command == "POST" and path == "/api/trash":
                 self.json(library.trash.move(self.fields()))
             elif self.command == "POST" and path == "/api/trash/restore":

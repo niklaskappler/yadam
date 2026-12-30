@@ -6,6 +6,7 @@ import "./globals.css";
 import "./browse.css";
 import "./specimen.css";
 import "./presets.css";
+import "./files.css";
 
 export const metadata: Metadata = {
   title: "Yadam",

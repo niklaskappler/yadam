@@ -143,23 +143,62 @@ export interface Browse {
 /** Why files of a collection are not free for commercial work, with the number of files for each reason. */
 export type Restrictions = Partial<Record<Exclude<Usage, "" | "commercial"> | "none" | "expired", number>>;
 
-export interface ListedFile extends FileItem {
-  /** An ISO date. */
-  added: string;
+/** What people may do with something on disk. */
+interface OnDisk {
+  /** From the top of the library, such as "Fonts/raw/Inter.zip". */
+  path: string;
+  name: string;
+  movable: boolean;
+  removable: boolean;
 }
 
-/** One folder of the library. Without a source it is the top, where each source is a folder. */
-export interface Folder {
-  source: { id: string; name: string } | null;
-  path: string;
-  folders: { source: string; path: string; name: string; count: number; size: number }[];
-  items: ListedFile[];
+export interface ListedFile extends FileItem, OnDisk {
+  /** An ISO date. */
+  added: string;
+  /** An archive that Yadam has unpacked. */
+  archive: boolean;
+}
+
+export interface FolderEntry extends OnDisk {
   /** Files in this folder and below, and their size in bytes. */
+  count: number;
+  size: number;
+  /** Whether there are folders inside. */
+  nested: boolean;
+  /** Whether people can put something into it. */
+  writable: boolean;
+  /** Some files to show as a preview. */
+  samples: ListedFile[];
+}
+
+/** One folder of the library on disk. The top holds one folder for each type. */
+export interface Folder {
+  path: string;
+  /** Originals are in "raw", the contents of archives in "unpacked". */
+  area: "raw" | "unpacked" | "";
+  writable: boolean;
+  folders: FolderEntry[];
+  items: ListedFile[];
   files: number;
   size: number;
   groups: Counts;
   page: number;
   pages: number;
+}
+
+/** Where files are after they were moved or copied, and what had to stay. */
+export interface Transferred {
+  paths: string[];
+  kept: Kept[];
+}
+
+export interface PathAnswer {
+  path: string;
+}
+
+export interface Removed extends Trashed {
+  /** Additional copies that were deleted, because the same file is still somewhere else. */
+  copies: number;
 }
 
 export interface Collection {

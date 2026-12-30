@@ -29,7 +29,7 @@ export function SaveSearch({ filters }: { filters: Partial<Record<string, string
     {!naming && message && <p role="status">{message}</p>}
     {naming && <Dialog title="Save this search" onClose={() => setNaming(false)}>
       <form className="form" onSubmit={(event) => { event.preventDefault(); const { name } = formFields(event.currentTarget); run(() => request("searches", post({ name, query }))); }}>
-        <label>Name<input name="name" required maxLength={120} autoFocus defaultValue={filters.q} /></label>
+        <label>Name<input name="name" required maxLength={120} data-focus defaultValue={filters.q} /></label>
         <div className="form-end"><p role="status">{message}</p><button className="button solid">Save</button></div>
       </form></Dialog>}
   </section>;

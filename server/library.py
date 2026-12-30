@@ -18,12 +18,13 @@ from .archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
 from .designs import describe_design, read_pages, undescribed_design, unpacked
 from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
-from .files import free_path, write_bytes, write_json
+from .files import free_path, install, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
 from .layout import UNPACKED, Layout
 from .pictures import COLORS, Pictures
+from .operations import Operations
 from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .reminders import expiring, restrictions
@@ -66,6 +67,7 @@ class Library:
         self.layout = Layout(self)
         self.duplicates = Duplicates(self)
         self.trash = Trash(self)
+        self.operations = Operations(self)
         self.collections_file = archive / ".yadam" / "collections.json"
         self.collections = {}
         if self.collections_file.exists():
@@ -158,28 +160,9 @@ class Library:
         while True:
             if destination.is_symlink():
                 raise ValueError(f"The archive path is a symbolic link: {destination.relative_to(self.archive)}")
-            try:
-                # The staging directory lives on the archive volume, so a supported hard link installs atomically.
-                os.link(staged, destination)
+            with suppress(FileExistsError):
+                install(staged, destination, key)
                 break
-            except FileExistsError:
-                pass
-            except OSError:
-                try:
-                    target = destination.open("xb")
-                except FileExistsError:
-                    pass
-                else:
-                    try:
-                        with target, staged.open("rb") as source:
-                            shutil.copyfileobj(source, target, CHUNK)
-                        with destination.open("rb") as copied:
-                            if sha256_file(copied) != key:
-                                raise OSError("The archive copy failed verification.")
-                    except BaseException:
-                        destination.unlink(missing_ok=True)
-                        raise
-                    break
             if destination.is_file():
                 with destination.open("rb") as source:
                     if sha256_file(source) == key:
@@ -189,9 +172,6 @@ class Library:
             suffix = desired.suffix.encode("utf-8")[:32].decode("utf-8", errors="ignore")
             mark = key[:12] if version == 1 else f"{key[:12]}-{version}"
             destination = desired.with_name(f"{stem} ({mark}){suffix}")
-        # The original is the untouched base. Everything else can be rebuilt from it.
-        with suppress(OSError):
-            destination.chmod(0o444)
         return {**pack, "origins": list(dict.fromkeys([*pack["origins"], relative])),
                 "placements": {**placements, relative: destination.relative_to(self.archive).as_posix()}}
 

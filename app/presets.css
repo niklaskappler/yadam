@@ -3,13 +3,14 @@
 .preset-bar p span { display: block; color: var(--muted); }
 .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px 12px; }
 .preset-tile { position: relative; min-width: 0; }
-.preset-tile > a { position: relative; display: block; aspect-ratio: 3 / 2; border-radius: 12px; overflow: hidden; background: var(--field); --split: 0%; }
-.preset-tile > a > :is(canvas, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.preset-tile canvas { opacity: 0; transition: opacity .2s; }
-.preset-tile canvas.ready { opacity: 1; }
-.preset-tile img { clip-path: inset(0 calc(100% - var(--split)) 0 0); visibility: hidden; }
-.preset-tile > a:hover img { visibility: visible; }
-.preset-tile > a:hover::after { content: ""; position: absolute; inset: 0 auto 0 var(--split); width: 1.5px; background: #fff; }
+.preset-tile > a { display: block; }
+.preset-picture { position: relative; display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 12px; overflow: hidden; background: var(--field); --split: 0%; }
+.preset-picture > :is(canvas, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.preset-picture canvas { opacity: 0; transition: opacity .2s; }
+.preset-picture canvas.ready { opacity: 1; }
+.preset-picture img { clip-path: inset(0 calc(100% - var(--split)) 0 0); visibility: hidden; }
+.preset-picture:hover img { visibility: visible; }
+.preset-picture:hover::after { content: ""; position: absolute; inset: 0 auto 0 var(--split); width: 1.5px; background: #fff; }
 .tile-note { display: grid; place-items: center; height: 100%; padding: 16px; text-align: center; font-size: 13px; color: var(--muted); }
 
 .pack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }

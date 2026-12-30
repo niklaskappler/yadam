@@ -52,15 +52,18 @@ class Integrity:
                 return
             self.running, self.done, self.total = True, 0, len(keys)
         try:
-            packs = self.packs()
             results = {}
             for key in keys:
                 started = time.monotonic()
-                if key in packs:
+                # A check can take hours, and files may move in the meantime.
+                if pack := self.library.packs.get(key):
                     try:
-                        result = self.check(key, packs[key])
+                        result = self.check(key, pack)
+                        while result and (current := self.library.packs.get(key)) and current is not pack:
+                            pack = current
+                            result = self.check(key, pack)
                     except OSError as error:
-                        print(f"Could not check {packs[key]['root']['name']}: {error}", flush=True)
+                        print(f"Could not check {pack['root']['name']}: {error}", flush=True)
                         result = None
                     if not self.library.layout.available():
                         break

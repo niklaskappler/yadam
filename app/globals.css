@@ -211,8 +211,8 @@ dialog::backdrop { background: rgb(19 20 22 / 50%); }
   overflow-x: auto;
 }
 .selection-bar > span { padding: 0 14px; font-variant-numeric: tabular-nums; }
-.selection-bar button { min-height: 40px; padding: 0 14px; border-radius: 14px; background: #2c2e32; }
-.selection-bar button:hover { background: #43464c; }
+.selection-bar :is(button, a) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 14px; background: #2c2e32; text-decoration: none; }
+.selection-bar :is(button, a):hover { background: #43464c; }
 .selection-bar :focus-visible, .dock :focus-visible { outline-color: #fff; outline-offset: -2px; }
 
 @media (max-width: 1080px) {

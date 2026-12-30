@@ -52,7 +52,7 @@ Earlier versions stored originals in `Files/` and copies in `Assets/<Type>/`. Bo
 |---|---|
 | `root` | The imported file: ID, name, type, size and preview |
 | `members` | The files inside, for archives |
-| `origins`, `placements` | Import paths, and where each is stored in a `raw/` folder |
+| `origins`, `placements` | Import paths, and where each is stored in a `raw/` folder. A copy made on the Files page is one more placement. |
 | `extracted` | Member ID to its copy in an `unpacked/` folder |
 | `name`, `source`, `notes`, `tags`, `rights`, `usedIn`, `documents` | What people can edit about a source |
 | `edits` | Tags of single members |
@@ -93,7 +93,8 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `archives.py` | Checksums, and RAR and 7z through `bsdtar` |
 | `fonts.py` | Font names, tags and families |
 | `presets.py` | Preset packs, chapters and covers |
-| `folders.py` | The library as folders, for the Files page |
+| `folders.py` | The library as it is on disk, and what people may do in each folder |
+| `operations.py` | New folders, move, copy, rename and delete on the Files page |
 | `designs.py` | The pictures inside Figma, XD, Sketch, InDesign and Illustrator files |
 | `sources.py` | Source names, licenses and safe folder names |
 | `formats.py` | Known file types and how a file is described |
@@ -107,7 +108,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | File | Job |
 |---|---|
 | `browser.tsx` | The browse view. All filters are in the address. |
-| `file-browser.tsx` | The Files page, with every file in its original folder |
+| `file-browser.tsx`, `file-picture.tsx`, `file-dialogs.tsx`, `folder-tree.tsx` | The Files page: views, selection, keys, and drag and drop |
 | `paged.ts` | Lists that load page by page |
 | `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
 | `bulk-edit.tsx`, `trash-list.tsx` | Dialogs for a selection, and the trash |
@@ -136,6 +137,8 @@ The API is made for the app and can change between versions. Paths are the same 
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |
 | `PUT /api/upload?path=<path>` | Import a file. `&keep` also stores a duplicate. |
+| `GET /api/files?path=&deep=&only=folders&q=&group=&sort=&page=` | A folder of the library, or everything below it |
+| `POST /api/files/folder`, `/move`, `/copy`, `/rename`, `/trash` | Organize files and folders by path |
 | `POST /api/links` | Store a web link |
 | `GET`, `POST /api/inbox` | Status of the folder import, start it |
 | `POST /api/selection`, `/api/selection/change` | What a selection contains, and new tags and rights for it |

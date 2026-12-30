@@ -38,7 +38,7 @@ export function TagsDialog({ refs, onClose, onDone }: BulkProps) {
   };
   return <Dialog title={selection ? `Tag ${countLabel("Files", selection.files)}` : "Tag files"} onClose={onClose}>
     <form className="form" onSubmit={save}>
-      <label>Add tags<input name="add" placeholder="Separate with commas" autoFocus /></label>
+      <label>Add tags<input name="add" placeholder="Separate with commas" data-focus /></label>
       {selection && Object.keys(selection.tags).length > 0 && <fieldset><legend>Remove tags</legend>
         <div className="choices">{Object.entries(selection.tags).map(([tag, count]) => <label key={tag}>
           <input type="checkbox" name="remove" value={tag} /><span>{tag} {count}</span></label>)}</div></fieldset>}
