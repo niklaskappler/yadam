@@ -10,7 +10,9 @@ FORMATS = {
     "Images": "jpg jpeg png gif webp avif heic heif tiff tif bmp ico raw dng cr2 cr3 nef arw raf orf rw2 jxl",
     "Vectors": "svg eps",
     "Adobe": "aep aepx aet prproj mogrt fla swf xfl ancp captivate cptx chproj ppj sesx aup audx 3d pdfx",
-    "Design": "fig jam deck xd sketch ai ait indd indt idml inx psd psb",
+    "Design": "fig jam deck xd sketch ai ait indd indt idml inx psd psb pptx ppt potx ppsx key procreate",
+    "3D": "glb gltf obj fbx stl ply 3mf dae usdz 3ds blend c4d max ma mb usd usda usdc abc lwo skp step stp iges igs",
+    "Add-ons": "abr pat grd asl csh aco ase atn brushset",
     "Presets": "xmp lrtemplate dcp lrt presets cube look",
     "Video": "mp4 mov m4v webm mkv avi mpg mpeg mts m2ts wmv flv",
     "Audio": "mp3 wav aif aiff m4a aac flac ogg opus wma",
@@ -23,12 +25,25 @@ APPS = {
     "Figma": "fig jam deck",
     "Illustrator": "ai ait",
     "InDesign": "indd indt idml inx",
+    "Keynote": "key",
     "Photoshop": "psd psb",
+    "PowerPoint": "pptx ppt potx ppsx",
+    "Procreate": "procreate",
     "Sketch": "sketch",
     "XD": "xd",
 }
-APP_OF = {ext: app for app, extensions in APPS.items() for ext in extensions.split()}
-MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "Video", "Audio")
+# Things that other apps load, sorted by what they are.
+ADD_ONS = {
+    "Actions": "atn",
+    "Brushes": "abr brushset",
+    "Gradients": "grd",
+    "Patterns": "pat",
+    "Shapes": "csh",
+    "Styles": "asl",
+    "Swatches": "aco ase",
+}
+APP_OF = {ext: app for app, extensions in {**APPS, **ADD_ONS}.items() for ext in extensions.split()}
+MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video", "Audio", "Add-ons")
 GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}
 TYPES = {ext: group for group, extensions in FORMATS.items() for ext in extensions.split()}
 PREVIEWS = {
@@ -56,8 +71,8 @@ def import_path(value):
 
 
 def regroup(item):
-    """Earlier versions filed XD, Illustrator, InDesign and Photoshop files under Adobe, and links under Design."""
-    if TYPES.get(item["ext"]) in {"Design", "Links"}:
+    """Earlier versions did not know every type, or filed it elsewhere, such as XD files under Adobe."""
+    if TYPES.get(item["ext"]) in {"Design", "Links", "3D", "Add-ons"}:
         item["group"] = TYPES[item["ext"]]
 
 

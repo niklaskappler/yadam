@@ -48,7 +48,9 @@ class DesignsTest(LibraryCase):
                 ("c.jam", {"thumbnail.png": PNG + b"c"}, PNG + b"c"),
                 ("d.xd", both, PNG + b"large"),
                 ("e.xd", {"thumbnail.png": PNG + b"e"}, PNG + b"e"),
-                ("f.sketch", {"previews/preview.png": PNG + b"f"}, PNG + b"f")):
+                ("f.sketch", {"previews/preview.png": PNG + b"f"}, PNG + b"f"),
+                ("g.pptx", {"ppt/presentation.xml": "<p/>", "docProps/thumbnail.jpeg": b"\xff\xd8\xffg"}, b"\xff\xd8\xffg"),
+                ("h.key", {"Index/Document.iwa": "x", "preview.jpg": b"\xff\xd8\xffh"}, b"\xff\xd8\xffh")):
             key, _ = self.add(design(files), name)
             item = self.items(group="Design")[name]
             self.assertEqual((item["preview"], self.library.cover(key)), ("image", expected), name)

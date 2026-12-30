@@ -14,6 +14,11 @@ COVERS = {
     **dict.fromkeys(("fig", "jam", "deck"), ("thumbnail.png",)),
     "xd": ("preview.png", "thumbnail.png"),
     "sketch": ("previews/preview.png",),
+    **dict.fromkeys(("pptx", "potx", "ppsx"), ("docProps/thumbnail.jpeg", "docProps/thumbnail.png")),
+    "key": ("preview.jpg", "preview-web.jpg"),
+    "procreate": ("QuickLook/Thumbnail.png",),
+    "mogrt": ("thumb.png",),
+    "3mf": ("Metadata/thumbnail.png",),
 }
 INDESIGN = {"indd", "indt"}
 ILLUSTRATOR = {"ai", "ait"}

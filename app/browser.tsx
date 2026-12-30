@@ -38,7 +38,7 @@ const kindOf = (item: Item): Kind => {
   if (item.family) return "font";
   if (item.set) return "pack";
   if (isPreset(item)) return "preset";
-  if (["Images", "Vectors", "Design", "Video"].includes(item.group) && ["image", "video"].includes(item.preview)) return "media";
+  if (["Images", "Vectors", "Design", "3D", "Video", "Add-ons"].includes(item.group) && ["image", "video", "model"].includes(item.preview)) return "media";
   return item.group === "Audio" ? "sound" : "file";
 };
 const listClass = { font: "font-cards", pack: "pack-grid", preset: "preset-grid", media: "media-grid", sound: "sound-lines", file: "file-lines" };
@@ -254,7 +254,7 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
   return <nav className="index" aria-label="Filters">
     {(filters.source || filters.collection || filters.q || filters.similar) && <Facet title="Type" entries={types} current={filters.group}
       href={(group) => link({ group, folder: "", tag: "", app: "", camera: "", year: "", color: "", ...Object.fromEntries(soundFacets.map((facet) => [facet, ""])) })} />}
-    {filters.group === "Design" && <Facet title="App" entries={Object.entries(data.apps).map(([value, count]) => ({ value, label: value, count }))} current={filters.app}
+    {(filters.group === "Design" || filters.group === "Add-ons") && <Facet title={filters.group === "Design" ? "App" : "Kind"} entries={Object.entries(data.apps).map(([value, count]) => ({ value, label: value, count }))} current={filters.app}
       href={(app) => link({ app })} />}
     {filters.source && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
     {filters.group === "Audio" && soundFacets.map((facet) => <Facet key={facet} title={facetTitles[facet]} current={filters[facet]} href={(value) => link({ [facet]: value })}
@@ -265,7 +265,7 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
     {!filters.source && <Facet title="Rights" entries={(Object.entries(usages) as [Usage, string][]).map(([value, label]) => ({ value: value || "none", label, count: data.usages[value || "none"] ?? 0 }))
       .filter(({ value, count }) => count || filters.usage === value)}
       current={filters.usage} href={(usage) => link({ usage })} />}
-    {(filters.similar || ["Images", "Vectors", "Design"].includes(filters.group ?? "")) && <Facet title="Color" current={filters.color} href={(color) => link({ color })}
+    {(filters.similar || ["Images", "Vectors", "Design", "Add-ons"].includes(filters.group ?? "")) && <Facet title="Color" current={filters.color} href={(color) => link({ color })}
       entries={(Object.entries(data.colors) as [Color, number][]).map(([value, count]) => ({ value, label: colorLabel(value), mark: <Swatch color={value} />, count }))} />}
     {filters.group === "Images" && <Facet title="Camera" entries={Object.entries(data.cameras).map(([value, count]) => ({ value, label: value, count }))} current={filters.camera}
       href={(camera) => link({ camera })} />}

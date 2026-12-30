@@ -13,6 +13,8 @@ interface ChosenFile {
 }
 
 const shownDuplicates = 100;
+// Folders that network storage and Windows keep for themselves.
+const system = /(^|\/)(#recycle|#snapshot|@eadir|@recycle|\$recycle\.bin|system volume information)\//i;
 
 function selectedFiles(files: FileList | null): ChosenFile[] {
   return [...files ?? []].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
@@ -69,7 +71,7 @@ export function ImportDialog({ transfer, onClose }: { transfer?: DataTransfer; o
     // Archives go first, so files unpacked next to them are recognized. Documents need the other files to be known.
     const isArchive = ({ path }: { path: string }) => /\.(zip|rar|7z)$/i.test(path);
     const order = (entry: ChosenFile) => isArchive(entry) ? 0 : /\.(pdf|txt|md|rtf|docx?|pages|csv)$/i.test(entry.path) ? 2 : 1;
-    const chosen = (await reading).sort((left, right) => order(left) - order(right));
+    const chosen = (await reading).filter(({ path }) => !system.test(path)).sort((left, right) => order(left) - order(right));
     const matches: Duplicate[] = [];
     const counts = { added: 0, existing: 0 };
     const failed: string[] = [];

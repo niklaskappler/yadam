@@ -38,6 +38,8 @@ from .versions import Versions
 
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
+# Folders that network storage and Windows keep for themselves.
+SYSTEM_FOLDERS = {"#recycle", "#snapshot", "@eadir", "@recycle", "$recycle.bin", "system volume information"}
 MAX_PREVIEW = 128 * CHUNK
 MAX_DESIGN = 1024 * CHUNK
 FAVORITES = "favorites"
@@ -413,7 +415,10 @@ class Library:
                 self.prepare_contents(key, pack)
             except (OSError, ValueError, BadZipFile) as error:
                 print(f"Could not read {pack['root']['name']}: {error}", flush=True)
-            if not pack["members"] or "extracted" in pack:
+            # Types that became known since then have no copy yet.
+            missing = any(item["group"] in {"Design", "3D", "Add-ons"} and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])
+                          and item["id"] not in pack.get("extracted", {}) for item in pack["members"])
+            if not pack["members"] or ("extracted" in pack and not missing):
                 continue
             original = self.original(key, pack)
             try:
@@ -496,7 +501,7 @@ class Library:
                     return (0 if ext in READABLE else 2 if TYPES.get(ext) == "Documents" else 1, path)
                 for path in sorted(self.inbox.rglob("*"), key=order):
                     relative = path.relative_to(self.inbox)
-                    if any(part.startswith(".") for part in relative.parts) or path.is_symlink() or not path.is_file():
+                    if any(part.startswith(".") or part.casefold() in SYSTEM_FOLDERS for part in relative.parts) or path.is_symlink() or not path.is_file():
                         continue
                     try:
                         with path.open("rb") as source:
@@ -825,7 +830,7 @@ class Library:
                     natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
                     natural(item["folder"]) if (source_id or loose_set) and not item.get("family") else [],
                     # Files that can only be listed would tear the gallery apart.
-                    item["group"] == "Design" and not item["preview"],
+                    item["group"] in {"Design", "3D", "Add-ons"} and not item["preview"],
                     natural(item.get("family", {}).get("name", item["name"])), item["id"])
         matches.sort(key=order)
         start = (page - 1) * PAGE_SIZE
