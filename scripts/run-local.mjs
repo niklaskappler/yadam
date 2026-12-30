@@ -16,7 +16,7 @@ const network = address === "0.0.0.0" && !process.env.YADAM_HOSTS ? [
   `${bonjour || hostname().replace(/\.local$/i, "")}.local`.toLowerCase(),
 ] : [];
 const backend = spawn(process.env.YADAM_PYTHON || "python3", [
-  "app.py", "--port", "0",
+  "-m", "server", "--port", "0",
   ...(process.env.YADAM_ARCHIVE ? ["--archive", process.env.YADAM_ARCHIVE] : []),
   ...(process.env.YADAM_INPUT ? ["--input", process.env.YADAM_INPUT] : []),
 ], { cwd, stdio: ["ignore", "pipe", "inherit"] });
@@ -41,7 +41,7 @@ createInterface({ input: backend.stdout }).on("line", (line) => {
   next = spawn(process.execPath, [
     "node_modules/next/dist/bin/next", mode, "--hostname", address, "--port", port,
   ], { cwd, stdio: "inherit", env: {
-    ...process.env, YADAM_PORT: port, YADAM_BACKEND_PORT: match[1], YADAM_NETWORK_HOSTS: network.join(","),
+    NEXT_TELEMETRY_DISABLED: "1", ...process.env, YADAM_PORT: port, YADAM_BACKEND_PORT: match[1], YADAM_NETWORK_HOSTS: network.join(","),
   } });
   if (network.length) console.log(`On your network: ${network.map((name) => `http://${name}:${port}`).join("  ")}`);
   next.on("error", (error) => { console.error(error.message); stop(1); });
