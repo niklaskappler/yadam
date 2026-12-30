@@ -96,6 +96,10 @@ class Handler(BaseHTTPRequestHandler):
                 elif path == "/pictures":
                     # Only for the worker. The app does not pass these paths on.
                     self.json(library.pictures.next())
+                elif path == "/api/models":
+                    self.json(library.models.next())
+                elif path.startswith("/api/models/"):
+                    self.json(library.models.describe(path.rsplit("/", 1)[1]))
                 elif path == "/api/sounds":
                     # An open window of the app measures them, because browsers can read every format they play.
                     self.json(library.sounds.next())
@@ -143,6 +147,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.trash.empty(path.rsplit("/", 1)[1]))
             elif self.command == "PUT" and path.startswith("/pictures/"):
                 library.pictures.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
+            elif self.command == "PUT" and path.startswith("/api/models/"):
+                library.models.store(path.rsplit("/", 1)[1], self.fields())
                 self.json({"saved": True})
             elif self.command == "PUT" and path.startswith("/api/sounds/"):
                 library.sounds.store(path.rsplit("/", 1)[1], self.fields())
@@ -215,6 +222,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise KeyError(asset_id)
             data = self.server.library.cover(asset_id)
             self.response(200, data, cover_type(data), "private, max-age=31536000, immutable")
+            return
+        if item["preview"] == "model":
+            data = self.server.library.models.picture(asset_id)
+            self.response(200, data, cover_type(data) or "image/webp", "private, max-age=86400")
             return
         data = self.server.library.pictures.small(asset_id)
         if data is None:

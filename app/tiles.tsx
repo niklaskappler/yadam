@@ -19,7 +19,7 @@ export function MediaTile({ item, onOpen }: TileProps) {
   return <li className={`media-tile media-${item.group.toLowerCase()}`} style={{ "--ratio": ratio }}>
     <button type="button" className="media-open" onClick={onOpen} aria-label={`Open ${item.name}`}
       onPointerEnter={() => video.current?.play().catch(() => {})} onPointerLeave={() => video.current?.pause()}>
-      {failed ? <span>{item.ext.toUpperCase()}</span> : item.preview === "video" ?
+      {failed || item.preview === "model" && !item.drawn ? <span>{item.ext.toUpperCase()}</span> : item.preview === "video" ?
         <video ref={video} src={url} muted loop playsInline preload="metadata" onError={() => setFailed(true)}
           onLoadedMetadata={(event) => fit(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} /> :
         <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)}

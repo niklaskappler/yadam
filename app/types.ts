@@ -2,7 +2,7 @@
 
 export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "3D" | "Video" | "Audio" | "Add-ons";
 export type Group = MainGroup | "Adobe" | "Documents" | "Links" | "Templates" | "Archives" | "Other";
-export type Preview = "" | "image" | "video" | "audio" | "font" | "pdf";
+export type Preview = "" | "image" | "video" | "model" | "audio" | "font" | "pdf";
 export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
 export type Counts = Partial<Record<Group, number>>;
 
@@ -115,11 +115,37 @@ export interface Sound {
   art: boolean;
 }
 
+/** Measured when a browser draws a 3D model. */
+export interface ModelFacts {
+  triangles: number;
+  vertices: number;
+  materials: number;
+  animations: number;
+  size: [width: number, height: number, depth: number];
+}
+
+export interface ModelPart {
+  path: string;
+  id: string;
+  preview: string;
+}
+
+/** A 3D model with the files it may refer to, such as textures. */
+export interface ModelSource {
+  id: string;
+  ext: string;
+  path: string;
+  size: number;
+  parts: ModelPart[];
+}
+
 export type SoundFacet = "genre" | "mood" | "instrument" | "theme" | "tempo" | "key" | "length";
 
 export interface FileItem extends FileBase, Listed {
   /** For audio files. */
   sound?: Sound;
+  /** For 3D models: whether there is a picture at /api/thumbnail/<id>. */
+  drawn?: boolean;
   /** How many versions this file stands for, if there are more. */
   versions?: number;
   credit?: string;
@@ -392,6 +418,8 @@ export interface AssetDetail extends FileBase {
   photo?: PhotoDetails;
   /** For audio files. */
   sound?: Sound;
+  /** For 3D models that browsers can show. Null until one was drawn. */
+  model?: ModelFacts | null;
   path: string;
   inferred: string[];
   fontDetails?: Record<string, string>;

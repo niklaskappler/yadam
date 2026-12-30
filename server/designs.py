@@ -18,7 +18,6 @@ COVERS = {
     "key": ("preview.jpg", "preview-web.jpg"),
     "procreate": ("QuickLook/Thumbnail.png",),
     "mogrt": ("thumb.png",),
-    "3mf": ("Metadata/thumbnail.png",),
 }
 INDESIGN = {"indd", "indt"}
 ILLUSTRATOR = {"ai", "ait"}

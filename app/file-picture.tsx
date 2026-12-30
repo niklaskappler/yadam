@@ -19,7 +19,7 @@ function Picture({ item }: { item: ListedFile }) {
   const content = failed ? null
     : item.sound?.art ? <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
       : item.sound?.peaks ? <Waveform peaks={item.sound.peaks} bars={32} done={0} />
-    : item.preview === "image" ? <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
+    : item.preview === "image" || item.drawn ? <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
       : item.preview === "video" && near ? <video src={"/api/preview/" + item.id} muted playsInline preload="metadata" onError={() => setFailed(true)} />
         : fontFamily ? <b style={{ fontFamily }}>Aa</b> : null;
   return <span ref={frame} className="file-picture">{content ?? <small>{item.ext.toUpperCase() || "File"}</small>}</span>;

@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { browseUrl, countLabel, dateLabel, displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
 import { FavoriteButton } from "./collections";
 import { Dialog } from "./dialog";
+import { dimensions } from "./model-parts";
+import { ModelViewer } from "./model-viewer";
 import { SourceFacts } from "./rights";
 import { soundUrl } from "./sound-labels";
 import { colorLabel, Swatch } from "./swatch";
-import type { AssetDetail, Color, FileItem, PhotoDetails, Version } from "./types";
+import type { AssetDetail, Color, FileItem, ModelFacts, PhotoDetails, Version } from "./types";
 import { useWorkspace } from "./workspace-state";
 import { ZoomImage } from "./zoom-image";
 
@@ -58,11 +60,13 @@ function Stage({ item }: { item: AssetDetail }) {
   if (item.locked) return <p>This file is encrypted. Open the original archive to use it.</p>;
   if (item.pages) return <Pages key={item.id} item={item} count={item.pages} />;
   if (item.preview === "image") return <ZoomImage key={item.id} src={url} alt={item.name} enlarge={item.group !== "Design"} vector={item.ext === "svg"} />;
+  if (item.preview === "model") return <ModelViewer key={item.id} id={item.id} name={item.name} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <p><Link href={soundUrl(item.id)}>Open this sound</Link></p>;
   if (readable.has(item.ext) && item.size < 512 * 1024) return <TextPreview item={item} />;
   if (item.companion) return <ZoomImage key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
   if (item.group === "Design") return <p>This file has no preview inside. Download it to open it in its app.</p>;
+  if (item.group === "3D") return <p>Browsers cannot show {item.ext.toUpperCase()} files. Add an export as GLB or FBX to see the model here.</p>;
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
 
@@ -81,6 +85,12 @@ function Colors({ detail }: { detail: AssetDetail }) {
   return <dl className="facts"><div><dt>Colors</dt><dd className="color-links">{found.map(([color]) =>
     <Link key={color} href={browseUrl({ group: detail.group, color })}><Swatch color={color} />{colorLabel(color)}</Link>)}</dd></div>
     <div><dt>Looks like</dt><dd><Link href={browseUrl({ similar: detail.id })}>Show similar pictures</Link></dd></div></dl>;
+}
+
+function ModelNumbers({ model, ext }: { model: ModelFacts; ext: string }) {
+  const facts = { Size: dimensions(model.size, ext), Triangles: model.triangles.toLocaleString("en"), Vertices: model.vertices.toLocaleString("en"),
+    Materials: model.materials, Animations: model.animations };
+  return <dl className="facts">{Object.entries(facts).map(([label, value]) => Boolean(value) && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
 function PhotoFacts({ photo }: { photo: PhotoDetails }) {
@@ -132,6 +142,7 @@ export function AssetDialog({ item: listed, onClose, onMove }: { item: FileItem;
               try { if ((await moveToTrash([item.id])).items.length) onClose(); } catch (failure) { setError(messageOf(failure)); }
             }}>Move to trash</button>
           </div>
+          {current.model && <ModelNumbers model={current.model} ext={current.ext} />}
           {current.photo && <PhotoFacts photo={current.photo} />}
           {Object.keys(current.colors).length > 0 && <Colors detail={current} />}
           {current.versions.length > 0 && <Versions detail={current} onOpen={(file) => setVersion({ of: listed.id, file })} onSaved={refresh} />}

@@ -24,6 +24,7 @@ from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
 from .layout import UNPACKED, Layout
+from .models import Models
 from .pictures import COLORS, Pictures
 from .operations import Operations
 from .photos import describe_photo, undescribed_photo
@@ -81,6 +82,7 @@ class Library:
         self.integrity = Integrity(self)
         self.pictures = Pictures(self)
         self.sounds = Sounds(self)
+        self.models = Models(self)
         self.scan_state = {"running": False}
         manifests = [*archive.glob("[0-9a-f][0-9a-f]/*/metadata.json"),
                      *(archive / ".yadam").glob("[0-9a-f][0-9a-f]/*/metadata.json")]
@@ -626,6 +628,7 @@ class Library:
                 "companion": companion,
                 "colors": self.pictures.colors(asset_id),
                 **({"sound": self.sounds.details(pack, item)} if item["group"] == "Audio" else {}),
+                **({"model": self.models.facts(asset_id)} if item["preview"] == "model" else {}),
                 "versions": [{**{field: by_id[version][1][field] for field in ("id", "name", "ext", "group", "size", "preview", "locked", "pdf", "pages") if field in by_id[version][1]},
                               "added": by_id[version][0].get("added", "")} for version in versions]}
 
@@ -689,6 +692,8 @@ class Library:
                       usage=rights.get("usage", ""), expires=rights.get("expires", ""))
         if item["group"] == "Audio":
             result["sound"] = self.sounds.details(pack, item)
+        if item["preview"] == "model":
+            result["drawn"] = self.models.facts(item["id"]) is not None
         if item.get("fontDetails"):
             details = item["fontDetails"]
             result["credit"] = details.get("Designer") or details.get("Manufacturer") or ""

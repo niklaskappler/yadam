@@ -91,6 +91,10 @@ test("the archive service answers what app/types.ts describes", async (context) 
   assert.deepEqual((await call("sounds") as string[]).length, 1);
   await call("sounds/" + song.id, { method: "PUT", body: JSON.stringify({ duration: 12, loudness: null, bpm: 90, key: "A minor", peaks: Buffer.alloc(240).toString("base64") }) });
   await post("sounds/" + song.id, { mood: ["Calm"] });
+  const model = await upload("Chair/chair.obj", "v 0 0 0");
+  const undrawn = await upload("Chair/seat.stl", "solid");
+  await upload("Chair/chair.mtl", "newmtl wood");
+  await call("models/" + model.id, { method: "PUT", body: JSON.stringify({ triangles: 1, vertices: 3, materials: 1, animations: 0, size: [1, 1, 0], thumbnail: Buffer.from("RIFF").toString("base64") }) });
   const all = await call("assets") as Browse;
   const font = all.items.find((item) => item.family);
   assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
@@ -107,6 +111,9 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["Browse", await call("assets?collection=favorites")],
     ["Browse", await call("assets?group=Images&color=red")],
     ["AssetDetail", await call("assets/" + song.id)],
+    ["AssetDetail", await call("assets/" + model.id)],
+    ["AssetDetail", await call("assets/" + undrawn.id)],
+    ["ModelSource", await call("models/" + model.id)],
     ["Browse", await call("assets?group=Audio&mood=Calm&length=10 to 60 seconds")],
     ["Browse", await call("assets?similar=" + gif.id)],
     ["AssetDetail", await call(`assets/${pack.id}~1`)],

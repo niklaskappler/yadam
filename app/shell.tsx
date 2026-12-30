@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { browseUrl, filesUrl, mainGroups } from "./api";
 import { ImportDialog } from "./import-dialog";
+import { ModelDrawing } from "./model-drawing";
 import { SoundMeasuring } from "./sound-measuring";
 import { TrashNotice } from "./trash-list";
 import { useWorkspace } from "./workspace-state";
@@ -51,6 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
     {children}
     <TrashNotice />
     <SoundMeasuring />
+    <ModelDrawing />
     {importing && <ImportDialog transfer={importing.transfer} onClose={() => setImporting(null)} />}
   </>;
 }

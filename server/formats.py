@@ -51,6 +51,7 @@ PREVIEWS = {
     **dict.fromkeys("mp4 mov m4v webm".split(), "video"),
     **dict.fromkeys("mp3 wav m4a aac flac ogg opus".split(), "audio"),
     **dict.fromkeys("otf ttf woff woff2".split(), "font"),
+    **dict.fromkeys("glb gltf obj fbx stl ply 3mf dae usdz usd usda usdc 3ds".split(), "model"),
     "pdf": "pdf",
 }
 MIME = {"svg": "image/svg+xml", "woff": "font/woff", "woff2": "font/woff2",
@@ -74,6 +75,8 @@ def regroup(item):
     """Earlier versions did not know every type, or filed it elsewhere, such as XD files under Adobe."""
     if TYPES.get(item["ext"]) in {"Design", "Links", "3D", "Add-ons"}:
         item["group"] = TYPES[item["ext"]]
+        if PREVIEWS.get(item["ext"]) == "model" and not item.get("locked"):
+            item["preview"] = "model"
 
 
 def asset(asset_id, path, size, pack, context=""):
