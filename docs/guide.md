@@ -44,5 +44,6 @@ Open **Review rights** on a source to record its usage, license, rights holder, 
 - **Illustrator** files usually contain a PDF. **Open as PDF** shows all artboards.
 - **Figma** saves only a small one, about 400 pixels in size. For a closer look, export the design as PDF or PNG and add that too.
 - **Images, vectors and video** appear as a visual grid. Audio plays in the list. Text and license files open in place.
+- **Zoom:** open an image or design preview and click it to see it at actual size. Drag to move around, and click again to fit it. You can also pinch, scroll while holding Command or Ctrl, or press `+`, `-` and `0`.
 - Select assets with **+**, then add them to a collection.
 - RAR and 7z archives work like ZIPs. Reading them needs `bsdtar`, which is part of macOS. Archives inside other archives, encrypted files and other proprietary formats are listed without a preview.
