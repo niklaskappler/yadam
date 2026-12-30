@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/niklaskappler/yadam/security/policy
+    about: Please report security problems privately, not in an issue.
+  - name: Install on a server or NAS
+    url: https://github.com/niklaskappler/yadam/blob/main/docs/deploy.md
+    about: Docker Compose, Dokploy, NFS and SMB, backups and updates.

@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add an archive that contains …
+        2. Open …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run Yadam?
+      options: [Docker, Dokploy or another platform, npm start, npm run dev]
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Where is the library stored?
+      options: [Local disk or Docker volume, NAS over NFS, NAS over SMB, Somewhere else]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and browser
+      placeholder: Debian 13, Firefox 146
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: Remove passwords, names and addresses first. With Docker Compose, run `docker compose logs yadam`.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send this
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: I did not attach fonts, presets or other files that I may not share.
+          required: true

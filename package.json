@@ -9,7 +9,9 @@
     "dev": "node scripts/run-local.mjs dev",
     "build": "next build",
     "start": "node scripts/run-local.mjs start",
-    "test": "python3 -m unittest discover -s tests && node --test tests/*.test.mjs"
+    "test": "npm run test:server && npm run test:app",
+    "test:server": "python3 -m unittest discover -s tests",
+    "test:app": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "next": "16.5.3",

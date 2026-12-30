@@ -1,158 +1,40 @@
-import argparse
+"""The library: imports files, keeps their records, extracts copies and answers what is in it."""
+
 from contextlib import contextmanager, suppress
 from datetime import date, datetime, timezone
 from hashlib import sha256
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import io
 import json
-import mimetypes
 import os
 from pathlib import Path, PurePosixPath
 import plistlib
-import re
 import shutil
-import struct
 import tempfile
 from threading import Lock, Thread
 from uuid import uuid4
-from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
-from archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
-from duplicates import Duplicates, needs_context
-from font_names import family_key, font_identity
-from presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
-from sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
+from .archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
+from .duplicates import Duplicates, needs_context
+from .fields import as_url, strings, text, web_address
+from .files import free_path, write_json
+from .fonts import MAX_FONT, describe_family, describe_font, family_key
+from .formats import GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only
+from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
+from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 
-ROOT = Path(__file__).resolve().parent
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
 MAX_PREVIEW = 128 * CHUNK
-MAX_FONT = 16 * CHUNK
-
-FORMATS = {
-    "Fonts": "ttf otf woff woff2 ttc otc dfont pfb pfa",
-    "Images": "jpg jpeg png gif webp avif heic heif tiff tif bmp ico raw dng cr2 cr3 nef arw raf orf rw2 jxl",
-    "Vectors": "svg eps",
-    "Adobe": "ai indd idml inx psd psb xd aep aepx aet prproj mogrt fla swf xfl ancp captivate cptx chproj ppj sesx aup audx 3d pdfx",
-    "Design": "sketch fig webloc xdlink",
-    "Presets": "xmp lrtemplate dcp lrt presets cube look",
-    "Video": "mp4 mov m4v webm mkv avi mpg mpeg mts m2ts wmv flv",
-    "Audio": "mp3 wav aif aiff m4a aac flac ogg opus wma",
-    "Documents": "pdf txt md rtf doc docx pages csv",
-    "Templates": "html htm css js ts theme liquid",
-    "Archives": "zip rar 7z tar gz bz2 xz",
-}
-MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Video", "Audio")
-GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}
-TYPES = {ext: group for group, extensions in FORMATS.items() for ext in extensions.split()}
-PREVIEWS = {
-    **dict.fromkeys("jpg jpeg png gif webp avif bmp ico svg".split(), "image"),
-    **dict.fromkeys("mp4 mov m4v webm".split(), "video"),
-    **dict.fromkeys("mp3 wav m4a aac flac ogg opus".split(), "audio"),
-    **dict.fromkeys("otf ttf woff woff2".split(), "font"),
-    "pdf": "pdf",
-}
-MIME = {"svg": "image/svg+xml", "woff": "font/woff", "woff2": "font/woff2",
-        "ttf": "font/ttf", "otf": "font/otf", "m4a": "audio/mp4", "ico": "image/x-icon"}
-ID = re.compile(r"[0-9a-f]{64}(?:~[0-9]+)?\Z")
-RIGHTS = re.compile(r"\b(licen[cs]e|eula|copyright|readme|terms|receipt|invoice|ofl)\b", re.I)
 
 
-def as_url(value):
-    try:
-        parts = urlsplit(value)
-        return value if parts.scheme in {"http", "https"} and parts.hostname else ""
-    except ValueError:
-        return ""
+def item_tags(pack, item):
+    return sorted({*item["inferred"], *pack["tags"], *pack["edits"].get(item["id"], [])}, key=str.casefold)
 
 
-def name_only(value):
-    return PurePosixPath(value.replace("\\", "/")).name
-
-
-def import_path(value):
-    parts = value.replace("\\", "/").split("/")
-    if any(not part or part in {".", ".."} or any(ord(char) < 32 for char in part) for part in parts):
-        raise ValueError("Invalid import path.")
-    return "/".join(parts)
-
-
-def font_tags(value):
-    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", value)
-    words = " " + re.sub(r"[^a-z]+", " ", words.lower()) + " "
-    categories = {
-        "Sans serif": ("sans", "sansserif", "grotesk", "gothic"),
-        "Serif": ("serif", "slab", "antiqua"),
-        "Rounded": ("round", "rounded", "soft"),
-        "Squared": ("square", "squared", "techno"),
-        "Handwritten": ("handwritten", "handwriting", "hand", "script", "brush"),
-        "Monospace": ("mono", "monospace", "fixed"),
-        "Condensed": ("condensed", "narrow", "compressed"),
-        "Display": ("display", "decorative", "poster"),
-    }
-    return [tag for tag, clues in categories.items()
-            if any(f" {clue} " in words for clue in clues)
-            and not (tag == "Serif" and " sans serif " in words)]
-
-
-def font_metadata_tags(stream):
-    header = stream.read(12)
-    if len(header) != 12 or header[:4] not in {b"\x00\x01\x00\x00", b"OTTO"}:
-        return []
-    count = int.from_bytes(header[4:6], "big")
-    for _ in range(min(count, 256)):
-        record = stream.read(16)
-        if len(record) != 16:
-            break
-        tag, _, offset, length = struct.unpack(">4sIII", record)
-        if tag != b"OS/2" or length < 42 or offset > MAX_FONT:
-            continue
-        stream.seek(offset + 32)
-        panose = stream.read(10)
-        if len(panose) == 10 and panose[0] == 2:
-            tags = ["Monospace"] if panose[3] == 9 else []
-            if 2 <= panose[1] <= 10:
-                tags.append("Serif")
-            elif 11 <= panose[1] <= 15:
-                tags.append("Sans serif")
-            return tags
-        if panose and panose[0] in {3, 4}:
-            return ["Handwritten" if panose[0] == 3 else "Display"]
-        break
-    return []
-
-
-def asset(asset_id, path, size, pack, context=""):
-    name = name_only(path)
-    ext = Path(name).suffix.lower()[1:]
-    group = TYPES.get(ext, "Other")
-    return {"id": asset_id, "name": name, "path": path, "ext": ext, "group": group,
-            "size": size, "pack": pack, "preview": PREVIEWS.get(ext, ""),
-            "inferred": font_tags(f"{context} {Path(path).with_suffix('')}") if group == "Fonts" else [],
-            "rights": bool(RIGHTS.search(re.sub(r"[_-]", " ", Path(name).stem)))}
-
-
-def describe_font(item, stream=None):
-    family, style, details = font_identity(item["name"], stream)
-    item.update(fontFamily=family, fontStyle=style, fontDetails=details)
-    if stream is not None and item["ext"] in {"ttf", "otf"}:
-        stream.seek(0)
-        item["inferred"] = sorted(set(item["inferred"] + font_metadata_tags(stream)))
-
-
-def describe_family(key, variants, candidates):
-    representative = min(candidates, key=lambda item: (
-        not item["preview"], item["fontStyle"].casefold() not in {"regular", "roman", "normal"},
-        item["fontStyle"].casefold(), item["name"].casefold(),
-    ))
-    variants = sorted(variants, key=lambda item: (item["fontStyle"].casefold(), item["name"].casefold()))
-    return {**representative, "family": {
-        "key": key, "name": representative["fontFamily"], "variants": [
-            {field: item[field] for field in ("id", "name", "fontStyle", "pack", "ext", "preview")} for item in variants
-        ],
-    }}
+def parents(folder):
+    path = PurePosixPath(folder)
+    return [entry.as_posix() for entry in (path, *path.parents) if entry.parts]
 
 
 class Library:
@@ -918,249 +800,3 @@ class Library:
             with self.contents(key, pack) as archive:
                 with archive.open(archive.infolist()[int(asset_id.partition("~")[2])]) as source:
                     yield source
-
-
-def text(fields, name):
-    value = fields.get(name, "")
-    if not isinstance(value, str):
-        raise ValueError(f"Invalid value for {name}.")
-    return value.strip()
-
-
-def strings(fields, name):
-    value = fields.get(name, [])
-    if not isinstance(value, list) or not all(isinstance(entry, str) for entry in value):
-        raise ValueError(f"Invalid value for {name}.")
-    return list(dict.fromkeys(entry.strip() for entry in value if entry.strip()))
-
-
-def web_address(fields, name, label):
-    value = text(fields, name)
-    if value and not as_url(value):
-        raise ValueError(f"Enter a complete {label} beginning with http:// or https://.")
-    return value
-
-
-def item_tags(pack, item):
-    return sorted({*item["inferred"], *pack["tags"], *pack["edits"].get(item["id"], [])}, key=str.casefold)
-
-
-def parents(folder):
-    path = PurePosixPath(folder)
-    return [entry.as_posix() for entry in (path, *path.parents) if entry.parts]
-
-
-def write_json(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as out:
-        temporary = Path(out.name)
-        try:
-            json.dump(data, out, ensure_ascii=False, indent=2)
-            out.close()
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
-
-
-def free_path(staged, desired, key):
-    """The desired path, or a marked one when a different file already uses it."""
-    with staged.open("rb") as stream:
-        digest = sha256_file(stream)
-    target = desired
-    version = 1
-    while target.exists():
-        with target.open("rb") as stream:
-            if sha256_file(stream) == digest:
-                break
-        mark = key[:8] if version == 1 else f"{key[:8]}-{version}"
-        target = desired.with_name(f"{desired.stem} ({mark}){desired.suffix}")
-        version += 1
-    return target
-
-
-class Handler(BaseHTTPRequestHandler):
-    def authorized(self):
-        allowed = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
-        return (self.headers.get("Host") in allowed
-                and self.headers.get("Origin") in {None, *(f"http://{host}" for host in allowed)}
-                and self.headers.get("Sec-Fetch-Site") != "cross-site")
-
-    def headers_for(self):
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
-
-    def response(self, status, content, mime):
-        self.send_response(status)
-        self.headers_for()
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(content)))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(content)
-
-    def json(self, data, status=200):
-        self.response(status, json.dumps(data).encode(), "application/json")
-
-    def do_GET(self):
-        self.dispatch()
-
-    do_HEAD = do_GET
-
-    def do_POST(self):
-        self.dispatch()
-
-    do_PUT = do_POST
-    do_DELETE = do_POST
-
-    def dispatch(self):
-        try:
-            if not self.authorized():
-                self.json({"error": "Use the local library address."}, 403)
-                return
-            url = urlsplit(self.path)
-            path = url.path
-            query = parse_qs(url.query)
-            library = self.server.library
-            if self.command in {"GET", "HEAD"}:
-                if path == "/api/assets":
-                    self.json(library.browse(query))
-                elif path == "/api/overview":
-                    self.json(library.overview())
-                elif path.startswith("/api/assets/"):
-                    self.json(library.detail(path.rsplit("/", 1)[1]))
-                elif path.startswith("/api/sources/"):
-                    self.json(library.source(unquote(path.rsplit("/", 1)[1])))
-                elif path.startswith("/api/fonts/"):
-                    self.json(library.font_family(unquote(path.rsplit("/", 1)[1])))
-                elif path == "/api/health":
-                    # The storage can disappear while the server keeps running, for example when a NAS restarts.
-                    self.json({"ok": True}) if (library.archive / ".yadam").is_dir() else self.json({"ok": False}, 503)
-                elif path == "/api/duplicates":
-                    self.json(library.duplicates.report())
-                elif path == "/api/inbox":
-                    self.json({**library.scan_state, "path": str(library.inbox)})
-                elif path.startswith(("/preview/", "/download/")):
-                    self.file(path.rsplit("/", 1)[1], path.startswith("/download/"))
-                else:
-                    self.json({"error": "Page not found."}, 404)
-                return
-            if self.command == "POST" and path == "/api/inbox":
-                library.scan()
-                self.json(library.scan_state, 202)
-            elif self.command == "POST" and path == "/api/duplicates":
-                self.json(library.duplicates.resolve(text(self.fields(), "source")))
-            elif self.command == "PUT" and path == "/api/upload":
-                length = int(self.headers.get("Content-Length", "-1"))
-                relative = query.get("path", [""])[0]
-                if length < 0:
-                    raise ValueError("A file size is required.")
-                key, added = library.add(self.rfile, length, relative, keep="keep" in query)
-                match = {} if added else {"match": library.places([key]).get(key)}
-                self.json({"id": key, "added": added, **match}, 201 if added else 200)
-            elif self.command == "POST" and path.startswith("/api/assets/"):
-                library.edit(path.rsplit("/", 1)[1], self.fields())
-                self.json({"saved": True})
-            elif self.command == "POST" and path.startswith("/api/sources/"):
-                source_id = unquote(path.rsplit("/", 1)[1])
-                library.edit_source(source_id, self.fields())
-                self.json(library.source(source_id))
-            elif self.command == "POST" and path == "/api/collections":
-                self.json({"id": library.add_collection(self.fields())}, 201)
-            elif self.command == "POST" and path.startswith("/api/collections/"):
-                library.edit_collection(path.rsplit("/", 1)[1], self.fields())
-                self.json({"saved": True})
-            elif self.command == "DELETE" and path.startswith("/api/collections/"):
-                library.delete_collection(path.rsplit("/", 1)[1])
-                self.json({"deleted": True})
-            elif self.command == "POST" and path == "/api/links":
-                fields = self.fields()
-                title, url = text(fields, "title"), as_url(text(fields, "url"))
-                if not title or not url:
-                    raise ValueError("Enter a title and a complete URL.")
-                data = plistlib.dumps({"URL": url})
-                key, added = library.add(io.BytesIO(data), len(data), f"{title}.webloc", url)
-                self.json({"id": key, "added": added}, 201 if added else 200)
-            else:
-                self.json({"error": "Page not found."}, 404)
-        except (BrokenPipeError, ConnectionResetError):
-            return
-        except KeyError:
-            self.json({"error": "Asset not found."}, 404)
-        except (ValueError, RuntimeError, BadZipFile, NotImplementedError) as error:
-            self.json({"error": str(error)}, 400)
-        except OSError as error:
-            self.json({"error": str(error)}, 500)
-
-    def fields(self):
-        length = int(self.headers.get("Content-Length", "0"))
-        if not 0 < length <= 64 * 1024:
-            raise ValueError("Invalid metadata size.")
-        value = json.loads(self.rfile.read(length))
-        if not isinstance(value, dict):
-            raise ValueError("Invalid metadata.")
-        return value
-
-    def file(self, asset_id, download):
-        library = self.server.library
-        _, _, item = library.get(asset_id)
-        if item.get("locked") or (not download and not item["preview"]):
-            self.json({"error": "Open the original pack to access this file."}, 404)
-            return
-        size = item["size"]
-        first, last = 0, size - 1
-        requested = self.headers.get("Range")
-        if requested:
-            match = re.fullmatch(r"bytes=(\d{0,20})-(\d{0,20})", requested)
-            if match and size and any(match.groups()):
-                start, end = match.groups()
-                first = int(start) if start else max(0, size - int(end))
-                last = min(size - 1, int(end)) if start and end else size - 1
-            if not match or not any(match.groups()) or not 0 <= first <= last < size:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return
-        mime = MIME.get(item["ext"]) or mimetypes.guess_type(item["name"])[0]
-        disposition = "attachment" if download else "inline"
-        with library.open(asset_id) as source:
-            if first:
-                source.seek(first)
-            self.send_response(206 if requested else 200)
-            self.headers_for()
-            self.send_header("Content-Type", "application/octet-stream" if download else mime or "application/octet-stream")
-            self.send_header("Content-Disposition", f"{disposition}; filename*=UTF-8''{quote(item['name'], safe='')}")
-            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Length", str(last - first + 1))
-            if requested:
-                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
-            self.end_headers()
-            if self.command != "HEAD":
-                remaining = last - first + 1
-                with suppress(BrokenPipeError, ConnectionResetError, BadZipFile):
-                    while remaining and (data := source.read(min(CHUNK, remaining))):
-                        self.wfile.write(data)
-                        remaining -= len(data)
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Run the Yadam local asset library.")
-    parser.add_argument("--archive", type=Path, default=ROOT / "library")
-    parser.add_argument("--input", type=Path, default=ROOT / "input")
-    parser.add_argument("--port", type=int, default=8765)
-    options = parser.parse_args()
-    library = Library(options.archive.expanduser(), options.input.expanduser())
-    with ThreadingHTTPServer(("127.0.0.1", options.port), Handler) as server:
-        server.library = library
-        Thread(target=library.prepare, daemon=True).start()
-        print(f"Archive service ready on port {server.server_port}", flush=True)
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
-
-
-if __name__ == "__main__":
-    main()

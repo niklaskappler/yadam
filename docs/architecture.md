@@ -1,0 +1,115 @@
+# How Yadam works
+
+Yadam is two processes that start together:
+
+```text
+Browser ──► Next.js app (port 8765) ──► Python archive service (random local port) ──► library folder
+            pages, previews, access      imports, search, records, extraction            plain files
+```
+
+- The **app** in `app/` shows the interface and draws preset previews in the browser. Its API route checks who may use Yadam and passes requests on.
+- The **archive service** in `server/` is the only part that touches the library. It listens on `127.0.0.1` only and uses nothing but the Python standard library.
+- `scripts/run-local.mjs` starts the service, waits for its port, and then starts the app.
+
+## The library on disk
+
+There is no database. All state is in the library folder, and is read into memory at start.
+
+```text
+Files/                          originals as they were imported, read-only
+Assets/<Type>/<Source>/…        copies of archive contents for other apps
+Assets/Fonts/<Family>/…         fonts are grouped by family instead
+.yadam/
+  collections.json              your collections
+  <xx>/<sha256>/metadata.json   one record for each imported file
+  <xx>/<sha256>/contents.zip    a readable copy, only for RAR and 7z
+```
+
+`Files/` and `.yadam/` are the source of truth. `Assets/` is created from them.
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Pack | One imported file and its record. The key is the SHA-256 of the file. |
+| Member | A file inside an archive. Its ID is `<sha256>~<index>`, the position in the archive. |
+| Source | Where assets came from: an archive, or `folder:<name>` for loose files from one folder. |
+| Pack of presets | All presets of one source, shown as one entry. Collections refer to it as `set:<source>`. |
+| Family | Fonts with the same family name from any source. Collections refer to it as `family:<key>`. |
+
+### A record
+
+`metadata.json` holds these fields:
+
+| Field | Content |
+|---|---|
+| `root` | The imported file: ID, name, type, size and preview |
+| `members` | The files inside, for archives |
+| `origins`, `placements` | Import paths, and where each is stored in `Files/` |
+| `extracted` | Member ID to its copy in `Assets/` |
+| `name`, `source`, `notes`, `tags`, `rights`, `usedIn`, `documents` | What people can edit about a source |
+| `edits` | Tags of single members |
+| `detected` | A license found in bundled documents. It is a suggestion, never a decision. |
+
+Records from earlier versions stay readable. `Library.prepare()` adds missing fields at start.
+
+## What happens on import
+
+`Library.add()` in `server/library.py`:
+
+1. Copies the upload to a temporary folder inside the library and computes its checksums.
+2. Stops if a loose file is already known, also as part of an archive (`server/duplicates.py`).
+3. Reads the contents. RAR and 7z are first converted to a ZIP copy (`server/archives.py`).
+4. Names the source, finds a license and tidies the folders (`server/sources.py`), and reads fonts and presets (`server/fonts.py`, `server/presets.py`).
+5. Moves the original to `Files/` and writes the record.
+6. Extracts copies to `Assets/`.
+
+Files are written under a temporary name and then renamed, so an interruption leaves no half-written file.
+
+## The server modules
+
+| Module | Job |
+|---|---|
+| `__main__.py` | Command line and start |
+| `api.py` | HTTP routes, errors, downloads and range requests |
+| `library.py` | The library: import, extract, search, edit, collections |
+| `duplicates.py` | Finds loose copies of archived files and removes them on request |
+| `archives.py` | Checksums, and RAR and 7z through `bsdtar` |
+| `fonts.py` | Font names, tags and families |
+| `presets.py` | Preset packs, chapters and covers |
+| `sources.py` | Source names, licenses and safe folder names |
+| `formats.py` | Known file types and how a file is described |
+| `fields.py` | Checks for values from the browser |
+| `files.py` | Safe writing |
+
+## The app
+
+Pages follow the Next.js App Router: `app/page.jsx` is the home page, `app/browse/` lists assets, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, and `app/duplicates/` cleans up copies.
+
+| File | Job |
+|---|---|
+| `browser.jsx` | The browse view. All filters are in the address. |
+| `workspace-state.jsx` | Shared state, such as the selection and the preview photo |
+| `api.js` | Requests to the API |
+| `access.js`, `../proxy.js` | Password, allowed host names and protection from other websites |
+| `xmp-settings.js`, `lrtemplate.js` | Read presets. Older templates are converted to XMP. |
+| `preset-render.js` | Applies settings to a photo. It is an approximation in sRGB. |
+
+## HTTP API
+
+The API is made for the app and can change between versions. Paths are the same in the browser, except that files are under `/api/download` and `/api/preview`.
+
+| Request | Purpose |
+|---|---|
+| `GET /api/overview` | Types, sources, tags and collections with counts |
+| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&page=` | Search and browse |
+| `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
+| `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
+| `GET /api/fonts/<family>` | All styles of a family |
+| `PUT /api/upload?path=<path>` | Import a file. `&keep` also stores a duplicate. |
+| `POST /api/links` | Store a web link |
+| `GET`, `POST /api/inbox` | Status of the folder import, start it |
+| `GET`, `POST /api/duplicates` | Loose copies of archived files, remove them for one source |
+| `POST /api/collections`, `POST`, `DELETE /api/collections/<id>` | Create, change and delete collections |
+| `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |
+| `GET /api/health` | Whether the storage is available |

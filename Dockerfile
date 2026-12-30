@@ -15,7 +15,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
 COPY --from=build /app/scripts ./scripts
-COPY --from=build /app/*.py ./
+COPY --from=build /app/server ./server
 RUN mkdir -p /data && chown node:node /data
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
   YADAM_BIND=0.0.0.0 YADAM_PORT=8765 YADAM_ARCHIVE=/data/library YADAM_INPUT=/data/input

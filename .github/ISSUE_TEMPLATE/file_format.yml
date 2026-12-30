@@ -1,0 +1,31 @@
+name: File format
+description: A file is not recognized, previewed or grouped correctly
+labels: [enhancement]
+body:
+  - type: input
+    id: format
+    attributes:
+      label: File extension and the app it belongs to
+      placeholder: .cube, DaVinci Resolve
+    validations:
+      required: true
+  - type: dropdown
+    id: need
+    attributes:
+      label: What is missing?
+      multiple: true
+      options: [It is listed under the wrong type, It has no preview, The preview is wrong, It is grouped or named badly]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Link to a description of the format if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: A sample we may use
+      description: Link to a file with an open license, or make a small one yourself. Do not attach files that you bought.

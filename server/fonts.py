@@ -1,10 +1,13 @@
-"""Read family and style names without installing or activating a font."""
+"""Read names and classification from font files without installing or activating them, and group fonts by family."""
 
 from pathlib import PurePosixPath
 import re
 import struct
 import zlib
 
+from .archives import CHUNK
+
+MAX_FONT = 16 * CHUNK
 MAX_TABLE = 256 * 1024
 MAX_OFFSET = 16 * 1024 * 1024
 WEIGHTS = r"extra\s*light|ultra\s*light|semi\s*bold|demi\s*bold|extra\s*bold|ultra\s*bold|hairline|thin|light|book|regular|roman|normal|medium|bold|black|heavy|ultra|screen|variable"
@@ -111,3 +114,69 @@ def font_identity(path, stream=None):
 
 def family_key(name):
     return "".join(char for char in name.casefold() if char.isalnum()) or name.casefold()
+
+
+def font_tags(value):
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", value)
+    words = " " + re.sub(r"[^a-z]+", " ", words.lower()) + " "
+    categories = {
+        "Sans serif": ("sans", "sansserif", "grotesk", "gothic"),
+        "Serif": ("serif", "slab", "antiqua"),
+        "Rounded": ("round", "rounded", "soft"),
+        "Squared": ("square", "squared", "techno"),
+        "Handwritten": ("handwritten", "handwriting", "hand", "script", "brush"),
+        "Monospace": ("mono", "monospace", "fixed"),
+        "Condensed": ("condensed", "narrow", "compressed"),
+        "Display": ("display", "decorative", "poster"),
+    }
+    return [tag for tag, clues in categories.items()
+            if any(f" {clue} " in words for clue in clues)
+            and not (tag == "Serif" and " sans serif " in words)]
+
+
+def font_metadata_tags(stream):
+    header = stream.read(12)
+    if len(header) != 12 or header[:4] not in {b"\x00\x01\x00\x00", b"OTTO"}:
+        return []
+    count = int.from_bytes(header[4:6], "big")
+    for _ in range(min(count, 256)):
+        record = stream.read(16)
+        if len(record) != 16:
+            break
+        tag, _, offset, length = struct.unpack(">4sIII", record)
+        if tag != b"OS/2" or length < 42 or offset > MAX_FONT:
+            continue
+        stream.seek(offset + 32)
+        panose = stream.read(10)
+        if len(panose) == 10 and panose[0] == 2:
+            tags = ["Monospace"] if panose[3] == 9 else []
+            if 2 <= panose[1] <= 10:
+                tags.append("Serif")
+            elif 11 <= panose[1] <= 15:
+                tags.append("Sans serif")
+            return tags
+        if panose and panose[0] in {3, 4}:
+            return ["Handwritten" if panose[0] == 3 else "Display"]
+        break
+    return []
+
+
+def describe_font(item, stream=None):
+    family, style, details = font_identity(item["name"], stream)
+    item.update(fontFamily=family, fontStyle=style, fontDetails=details)
+    if stream is not None and item["ext"] in {"ttf", "otf"}:
+        stream.seek(0)
+        item["inferred"] = sorted(set(item["inferred"] + font_metadata_tags(stream)))
+
+
+def describe_family(key, variants, candidates):
+    representative = min(candidates, key=lambda item: (
+        not item["preview"], item["fontStyle"].casefold() not in {"regular", "roman", "normal"},
+        item["fontStyle"].casefold(), item["name"].casefold(),
+    ))
+    variants = sorted(variants, key=lambda item: (item["fontStyle"].casefold(), item["name"].casefold()))
+    return {**representative, "family": {
+        "key": key, "name": representative["fontFamily"], "variants": [
+            {field: item[field] for field in ("id", "name", "fontStyle", "pack", "ext", "preview")} for item in variants
+        ],
+    }}

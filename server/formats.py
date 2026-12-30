@@ -1,0 +1,55 @@
+"""Which file types Yadam knows, and how a single file is described."""
+
+from pathlib import Path, PurePosixPath
+import re
+
+from .fonts import font_tags
+
+FORMATS = {
+    "Fonts": "ttf otf woff woff2 ttc otc dfont pfb pfa",
+    "Images": "jpg jpeg png gif webp avif heic heif tiff tif bmp ico raw dng cr2 cr3 nef arw raf orf rw2 jxl",
+    "Vectors": "svg eps",
+    "Adobe": "ai indd idml inx psd psb xd aep aepx aet prproj mogrt fla swf xfl ancp captivate cptx chproj ppj sesx aup audx 3d pdfx",
+    "Design": "sketch fig webloc xdlink",
+    "Presets": "xmp lrtemplate dcp lrt presets cube look",
+    "Video": "mp4 mov m4v webm mkv avi mpg mpeg mts m2ts wmv flv",
+    "Audio": "mp3 wav aif aiff m4a aac flac ogg opus wma",
+    "Documents": "pdf txt md rtf doc docx pages csv",
+    "Templates": "html htm css js ts theme liquid",
+    "Archives": "zip rar 7z tar gz bz2 xz",
+}
+MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Video", "Audio")
+GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}
+TYPES = {ext: group for group, extensions in FORMATS.items() for ext in extensions.split()}
+PREVIEWS = {
+    **dict.fromkeys("jpg jpeg png gif webp avif bmp ico svg".split(), "image"),
+    **dict.fromkeys("mp4 mov m4v webm".split(), "video"),
+    **dict.fromkeys("mp3 wav m4a aac flac ogg opus".split(), "audio"),
+    **dict.fromkeys("otf ttf woff woff2".split(), "font"),
+    "pdf": "pdf",
+}
+MIME = {"svg": "image/svg+xml", "woff": "font/woff", "woff2": "font/woff2",
+        "ttf": "font/ttf", "otf": "font/otf", "m4a": "audio/mp4", "ico": "image/x-icon"}
+ID = re.compile(r"[0-9a-f]{64}(?:~[0-9]+)?\Z")
+RIGHTS = re.compile(r"\b(licen[cs]e|eula|copyright|readme|terms|receipt|invoice|ofl)\b", re.I)
+
+
+def name_only(value):
+    return PurePosixPath(value.replace("\\", "/")).name
+
+
+def import_path(value):
+    parts = value.replace("\\", "/").split("/")
+    if any(not part or part in {".", ".."} or any(ord(char) < 32 for char in part) for part in parts):
+        raise ValueError("Invalid import path.")
+    return "/".join(parts)
+
+
+def asset(asset_id, path, size, pack, context=""):
+    name = name_only(path)
+    ext = Path(name).suffix.lower()[1:]
+    group = TYPES.get(ext, "Other")
+    return {"id": asset_id, "name": name, "path": path, "ext": ext, "group": group,
+            "size": size, "pack": pack, "preview": PREVIEWS.get(ext, ""),
+            "inferred": font_tags(f"{context} {Path(path).with_suffix('')}") if group == "Fonts" else [],
+            "rights": bool(RIGHTS.search(re.sub(r"[_-]", " ", Path(name).stem)))}

@@ -5,7 +5,7 @@ from pathlib import PurePosixPath
 from zipfile import BadZipFile
 from zlib import crc32
 
-from archives import CHUNK, sha256_file
+from .archives import CHUNK, sha256_file
 
 UNREADABLE = (OSError, BadZipFile, RuntimeError, NotImplementedError)
 
