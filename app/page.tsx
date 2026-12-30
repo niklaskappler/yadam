@@ -6,6 +6,7 @@ import { browseUrl, contentsLabel, countLabel, dateLabel, isExpired, mainGroups 
 import { CollectionDialog } from "./collections";
 import { DuplicatesNote } from "./duplicate-list";
 import { Originals } from "./integrity";
+import { OldFolders } from "./old-folders";
 import { RightsLabel } from "./rights";
 import { SavedSearches } from "./saved-searches";
 import { useWorkspace } from "./workspace-state";
@@ -52,6 +53,7 @@ export default function Home() {
     <DuplicatesNote />
     {overview.trash > 0 && <section className="home-section" aria-labelledby="trash"><h2 id="trash">Trash</h2>
       <ul className="table"><li><Link href="/trash"><strong>{countLabel("Entries", overview.trash)}</strong><span>Restore or delete</span></Link></li></ul></section>}
+    <OldFolders />
     <Originals />
     {creating && <CollectionDialog refs={[]} onClose={() => setCreating(false)} />}
   </main>;

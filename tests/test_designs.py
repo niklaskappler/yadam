@@ -111,7 +111,7 @@ class DesignsTest(LibraryCase):
         self.assertEqual({name: item["preview"] for name, item in items.items()}, {"App.fig": "image", "Web.xd": "image", "Old.fig": ""})
         self.assertEqual(self.library.cover(items["App.fig"]["id"]), PNG + b"app")
         self.assertEqual(self.library.cover(items["Web.xd"]["id"]), PNG + b"web")
-        self.assertEqual(self.library.source(key)["extracted"], ["Assets/Design"])
+        self.assertEqual(self.library.source(key)["extracted"], ["Design/unpacked"])
 
     def test_a_kept_picture_can_be_created_again(self):
         key, _ = self.add(design({"thumbnail.png": PNG}), "a.fig")

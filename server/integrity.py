@@ -38,10 +38,6 @@ class Integrity:
                     return ""
         return "changed" if files else "missing"
 
-    def available(self):
-        """A disconnected network drive looks as if everything was deleted."""
-        return (self.library.archive / ".yadam").is_dir() and (self.library.archive / "Files").is_dir()
-
     def packs(self):
         with self.library.lock:
             return dict(self.library.packs)
@@ -66,7 +62,7 @@ class Integrity:
                     except OSError as error:
                         print(f"Could not check {packs[key]['root']['name']}: {error}", flush=True)
                         result = None
-                    if not self.available():
+                    if not self.library.layout.available():
                         break
                     if result is not None:
                         results[key] = {"checked": datetime.now(timezone.utc).isoformat(), "problem": result}
@@ -96,7 +92,7 @@ class Integrity:
     def watch(self):
         """Check every original once a month, for as long as the service runs."""
         while True:
-            if self.available() and (keys := self.due()):
+            if self.library.layout.available() and (keys := self.due()):
                 self.run(keys, gentle=True)
             time.sleep(PAUSE)
 

@@ -9,7 +9,7 @@ class IntegrityTest(LibraryCase):
         super().setUp()
         self.key, _ = self.add(b"one", "Client/a.svg")
         self.add(b"two", "b.svg")
-        self.path = self.library.archive / "Files/Client/a.svg"
+        self.path = self.library.archive / "Vectors/raw/Client/a.svg"
 
     def check(self):
         self.library.integrity.run(list(self.library.packs))
@@ -22,10 +22,10 @@ class IntegrityTest(LibraryCase):
     def test_damage_is_found_and_remembered(self):
         self.assertEqual((self.check(), self.library.integrity.report()["checked"]), ([], 2))
         self.damage()
-        self.assertEqual(self.check(), [("Files/Client/a.svg", "changed")])
+        self.assertEqual(self.check(), [("Vectors/raw/Client/a.svg", "changed")])
         self.assertEqual(Integrity(self.library).problem(self.key), "changed")
         self.path.unlink()
-        self.assertEqual(self.check(), [("Files/Client/a.svg", "missing")])
+        self.assertEqual(self.check(), [("Vectors/raw/Client/a.svg", "missing")])
         self.assertEqual(self.library.integrity.due(), [])
 
     def test_adding_the_file_again_repairs_it(self):
@@ -41,6 +41,6 @@ class IntegrityTest(LibraryCase):
             self.assertEqual(self.path.read_bytes(), b"bad")
 
     def test_a_disconnected_disk_is_no_damage(self):
-        shutil.move(self.library.archive / "Files", self.library.archive / "Away")
+        shutil.move(self.library.archive / "Vectors", self.library.archive / "Away")
         self.assertEqual(self.check(), [])
         self.assertFalse(self.library.integrity.running)

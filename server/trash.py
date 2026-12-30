@@ -109,9 +109,8 @@ class Trash:
     def delete(self, key, pack):
         """Returns why it has to stay, if it does."""
         library = self.library
-        base = library.archive / "Files"
         files = [library.archive / path for path in pack.get("placements", {}).values()]
-        if not files or not all(path.resolve().is_relative_to(base) for path in files):
+        if not files or not all(map(library.layout.raw_root, files)):
             return "It is stored in the layout of an earlier version."
         # Reading large files takes a while, so this happens before anything has to wait for the lock.
         for path in files:
@@ -137,9 +136,8 @@ class Trash:
             if any(gone & set(entry["items"]) for entry in library.collections.values()):
                 library.save_collections({name: {**entry, "items": [item for item in entry["items"] if item not in gone]}
                                           for name, entry in library.collections.items()})
-            for folder in [library.directory(key).parent, *(parent for path in files for parent in path.parents if parent.is_relative_to(base))]:
-                # Only empty folders can be removed this way.
-                if folder != base:
-                    with suppress(OSError):
-                        folder.rmdir()
+            # Only an empty folder can be removed this way.
+            with suppress(OSError):
+                library.directory(key).parent.rmdir()
+            library.layout.prune(files, library.layout.raw_root)
         return ""

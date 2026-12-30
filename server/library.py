@@ -22,6 +22,7 @@ from .files import free_path, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
+from .layout import UNPACKED, Layout
 from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .reminders import expiring, restrictions
@@ -59,6 +60,7 @@ class Library:
         self.lock = Lock()
         self.extract_lock = Lock()
         self.packs = {}
+        self.layout = Layout(self)
         self.duplicates = Duplicates(self)
         self.trash = Trash(self)
         self.collections_file = archive / ".yadam" / "collections.json"
@@ -95,8 +97,7 @@ class Library:
     def original(self, key, pack):
         placements = [self.archive / path for path in pack.get("placements", {}).values()]
         legacy = self.legacy_directory(key) / "original" / pack["root"]["name"]
-        return next((path for path in placements if path.is_file()
-                     and path.resolve().is_relative_to(self.archive / "Files")), legacy)
+        return next((path for path in placements if path.is_file() and self.layout.raw_root(path)), legacy)
 
     def contents(self, key, pack):
         """The files of an archive. RAR and 7z are read from a ZIP copy, which is made again if it is missing."""
@@ -137,13 +138,12 @@ class Library:
     def store_original(self, staged, relative, key, pack):
         placements = pack.get("placements", {})
         existing = placements.get(relative)
-        files = self.archive / "Files"
-        desired = files / relative
-        if not desired.resolve().is_relative_to(files) or files.is_symlink():
-            raise ValueError("The destination must remain inside the archive's Files folder.")
+        desired = self.layout.desired(pack, relative)
+        if not self.layout.raw_root(desired):
+            raise ValueError("The destination must remain inside the library's folder for originals.")
         if existing:
             saved = self.archive / existing
-            if saved.is_file() and saved.resolve().is_relative_to(files):
+            if saved.is_file() and self.layout.raw_root(saved):
                 with saved.open("rb") as source:
                     if sha256_file(source) == key:
                         return pack
@@ -421,7 +421,7 @@ class Library:
                 print(f"Could not prepare {pack['root']['name']}: {error}", flush=True)
 
     def extract(self, key):
-        """Copy a pack's assets to Assets/<type>/<source or family>/, leaving the ZIP as it is."""
+        """Copy a pack's assets to <type>/unpacked/<source or family>/, leaving the ZIP as it is."""
         with self.extract_lock:
             with self.lock:
                 pack = self.packs[key]
@@ -437,7 +437,6 @@ class Library:
             missing = sum(item["size"] for item in wanted if item["id"] not in before)
             if missing > shutil.disk_usage(self.archive).free:
                 raise OSError("There is not enough free space to extract this pack.")
-            base = self.archive / "Assets"
             with (self.contents(key, pack) if wanted else nullcontext()) as archive:
                 entries = archive.infolist() if archive else []
                 for item in wanted:
@@ -445,13 +444,13 @@ class Library:
                         place = [safe_part(item["fontFamily"])]
                     else:
                         place = [safe_name(pack["name"]), *map(safe_part, filter(None, folders[item["id"]].split("/")))]
-                    desired = base.joinpath(item["group"], *place, safe_part(item["name"]))
+                    desired = self.archive.joinpath(item["group"], UNPACKED, *place, safe_part(item["name"]))
                     old = self.archive / before[item["id"]] if item["id"] in before else None
                     if old == desired and old.is_file():
                         after[item["id"]] = before[item["id"]]
                         continue
-                    if not desired.resolve().is_relative_to(base):
-                        raise ValueError("The extracted files must remain inside the archive's Assets folder.")
+                    if not self.layout.unpacked_root(desired):
+                        raise ValueError("The extracted files must remain inside the library's folder for unpacked files.")
                     desired.parent.mkdir(parents=True, exist_ok=True)
                     with suppress(BadZipFile, RuntimeError, NotImplementedError):
                         with tempfile.NamedTemporaryFile(dir=desired.parent, prefix=".extract-", delete=False) as out:
@@ -472,16 +471,10 @@ class Library:
                 self.save(key, {**self.packs[key], "extracted": after})
             for path in set(before.values()) - set(after.values()) - shared:
                 stale = self.archive / path
-                if not stale.resolve().is_relative_to(base):
+                if not self.layout.unpacked_root(stale):
                     continue
                 stale.unlink(missing_ok=True)
-                for parent in stale.parents:
-                    if parent == base:
-                        break
-                    try:
-                        parent.rmdir()
-                    except OSError:
-                        break
+                self.layout.prune([stale], self.layout.unpacked_root)
 
     def scan(self):
         def run():
@@ -869,7 +862,7 @@ class Library:
                 if pack.get(field) and target.get(field) and pack[field] != target[field]:
                     return "Its rights or source link differ from the archive's."
             files = [self.archive / path for path in pack.get("placements", {}).values()]
-            if not files or not all(path.resolve().is_relative_to(self.archive / "Files") for path in files):
+            if not files or not all(map(self.layout.raw_root, files)):
                 return "It is stored in the layout of an earlier version."
             notes = target["notes"] if pack["notes"] in target["notes"] else f"{target['notes']}\n{pack['notes']}".strip()
             tags = list(dict.fromkeys([*target["edits"].get(member_id, []), *pack["tags"]]))
@@ -883,11 +876,10 @@ class Library:
             del self.packs[key]
             for path in files:
                 path.unlink(missing_ok=True)
-            for folder in [self.directory(key), *(parent for path in files for parent in path.parents if parent.is_relative_to(self.archive / "Files"))]:
-                # Only empty folders can be removed this way.
-                if folder != self.archive / "Files":
-                    with suppress(OSError):
-                        folder.rmdir()
+            # Only an empty folder can be removed this way.
+            with suppress(OSError):
+                self.directory(key).rmdir()
+            self.layout.prune(files, self.layout.raw_root)
         return ""
 
     def replace_reference(self, before, after):

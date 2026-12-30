@@ -16,9 +16,9 @@ Browser ──► Next.js app (port 8765) ──► Python archive service (rand
 There is no database. All state is in the library folder, and is read into memory at start.
 
 ```text
-Files/                          originals as they were imported, read-only
-Assets/<Type>/<Source>/…        copies of archive contents for other apps
-Assets/Fonts/<Family>/…         fonts are grouped by family instead
+<Type>/raw/…                    originals as they were imported, read-only
+<Type>/unpacked/<Source>/…      copies of archive contents for other apps
+Fonts/unpacked/<Family>/…       fonts are grouped by family instead
 .yadam/
   collections.json              your collections
   <xx>/<sha256>/metadata.json   one record for each imported file
@@ -26,7 +26,11 @@ Assets/Fonts/<Family>/…         fonts are grouped by family instead
   <xx>/<sha256>/covers/         pictures from inside design files, created when first shown
 ```
 
-`Files/` and `.yadam/` are the source of truth. `Assets/` is created from them.
+The `raw/` folders and `.yadam/` are the source of truth. The `unpacked/` folders are created from them.
+
+An archive is filed under the type it mostly contains. Fonts and presets count more, because packs often bring many sample images. Its contents can still be unpacked under several types. A loose document stays with the files it was added with.
+
+Earlier versions stored originals in `Files/` and copies in `Assets/<Type>/`. Both still work, because every record names the exact path. `POST /api/layout` moves them.
 
 ### Terms
 
@@ -46,8 +50,8 @@ Assets/Fonts/<Family>/…         fonts are grouped by family instead
 |---|---|
 | `root` | The imported file: ID, name, type, size and preview |
 | `members` | The files inside, for archives |
-| `origins`, `placements` | Import paths, and where each is stored in `Files/` |
-| `extracted` | Member ID to its copy in `Assets/` |
+| `origins`, `placements` | Import paths, and where each is stored in a `raw/` folder |
+| `extracted` | Member ID to its copy in an `unpacked/` folder |
 | `name`, `source`, `notes`, `tags`, `rights`, `usedIn`, `documents` | What people can edit about a source |
 | `edits` | Tags of single members |
 | `detected` | A license found in bundled documents. It is a suggestion, never a decision. |
@@ -62,8 +66,8 @@ Records from earlier versions stay readable. `Library.prepare()` adds missing fi
 2. Stops if a loose file is already known, also as part of an archive (`server/duplicates.py`).
 3. Reads the contents. RAR and 7z are first converted to a ZIP copy (`server/archives.py`).
 4. Names the source, finds a license and tidies the folders (`server/sources.py`), and reads fonts and presets (`server/fonts.py`, `server/presets.py`).
-5. Moves the original to `Files/` and writes the record.
-6. Extracts copies to `Assets/`.
+5. Moves the original to `<Type>/raw/` and writes the record.
+6. Extracts copies to `<Type>/unpacked/`.
 
 Files are written under a temporary name and then renamed, so an interruption leaves no half-written file.
 
@@ -77,6 +81,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `photos.py` | Size, camera, date and keywords inside images |
 | `searches.py` | Saved searches |
 | `reminders.py` | Licenses that end soon, and restricted files in collections |
+| `layout.py` | Which folder a file belongs in, and moving files out of the old folders |
 | `versions.py` | Versions of the same file, found by name or chosen by people |
 | `integrity.py` | Checks once a month that the originals are undamaged |
 | `selection.py` | Changes to many assets at once: tags and rights |
@@ -130,6 +135,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | `GET`, `POST /api/duplicates` | Loose copies of archived files, remove them for one source |
 | `POST /api/collections`, `POST`, `DELETE /api/collections/<id>` | Create, change and delete collections |
 | `POST /api/versions`, `/api/versions/separate` | Group files as versions, or separate them |
+| `GET`, `POST /api/layout` | What is still in the folders of earlier versions, move it |
 | `GET`, `POST /api/integrity` | Whether the originals are undamaged, check them now |
 | `POST /api/searches`, `DELETE /api/searches/<id>` | Save and remove searches |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |

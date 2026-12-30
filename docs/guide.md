@@ -19,15 +19,18 @@ Three layers sit on top of each other:
 On disk, the archive looks like this:
 
 ```text
-Files/                                     originals, read-only
-  film-simulations-and-presets-main.zip
-Assets/                                    extracted copies, ready to use
-  Presets/hstockeb/film-simulations-and-presets/Leica/Color/…
-  Fonts/Inter/…
+Fonts/
+  raw/Inter.zip                            originals, read-only
+  unpacked/Inter/…                         extracted copies, ready to use
+Presets/
+  raw/film-simulations-and-presets-main.zip
+  unpacked/hstockeb/film-simulations-and-presets/Leica/Color/…
 .yadam/                                    rights, tags, collections and readable copies of RAR and 7z files
 ```
 
-Yadam always previews and downloads from the original. The extracted copies are for other apps, such as Lightroom. Renaming a source rebuilds its folders, so keep your own edits outside `Assets/`. Documents stay in the archive. Archives from earlier versions are extracted on the first start.
+Yadam always previews and downloads from the original. The extracted copies are for other apps, such as Lightroom. Renaming a source rebuilds its folders, so keep your own edits outside the `unpacked` folders. Documents stay in the archive. Archives from earlier versions are extracted on the first start.
+
+Each type has its own folder. An archive is stored under the type it mostly contains, and its contents are unpacked by type. Earlier versions used the folders `Files` and `Assets`. They keep working, and **Sort into new folders** on the home page moves everything over.
 
 ## Delete
 

@@ -82,6 +82,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.json(library.duplicates.report())
                 elif path == "/api/trash":
                     self.json(library.trash.report())
+                elif path == "/api/layout":
+                    self.json(library.layout.report())
                 elif path == "/api/integrity":
                     self.json(library.integrity.report())
                 elif path == "/api/inbox":
@@ -104,6 +106,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.versions.join(self.fields()))
             elif self.command == "POST" and path == "/api/versions/separate":
                 self.json(library.versions.split(self.fields()))
+            elif self.command == "POST" and path == "/api/layout":
+                library.layout.start()
+                self.json(library.layout.report(), 202)
             elif self.command == "POST" and path == "/api/integrity":
                 library.integrity.start()
                 self.json(library.integrity.report(), 202)

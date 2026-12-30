@@ -62,6 +62,6 @@ rsync -a library/ /Volumes/yadam/library/
 
 ## Back up and update
 
-Back up `/data/library` as a whole. `Files/` and `.yadam/` cannot be recreated. `Assets/` is a copy of the archive contents. [Back up your library](backup.md) shows how, and how to restore.
+Back up `/data/library` as a whole. The `raw/` folders and `.yadam/` cannot be recreated. The `unpacked/` folders are copies of the archive contents. [Back up your library](backup.md) shows how, and how to restore.
 
 To update, pull the new version and run the same `docker compose` command again, or redeploy in Dokploy. `/api/health` reports whether Yadam can reach its storage and works without the password.

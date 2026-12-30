@@ -231,6 +231,17 @@ export interface IntegrityReport {
   problems: { id: string; name: string; path: string; problem: "missing" | "changed" }[];
 }
 
+/** Moving files from the folders of earlier versions to the current ones. */
+export interface LayoutReport {
+  running: boolean;
+  done: number;
+  total: number;
+  /** Why some could not be moved. */
+  kept: string[];
+  /** Archives and loose files that are still in the old folders. */
+  left: number;
+}
+
 /** How many files belong together after a change. */
 export interface VersionCount {
   versions: number;

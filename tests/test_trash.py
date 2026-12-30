@@ -11,14 +11,15 @@ class TrashTest(LibraryCase):
     def trash(self, *refs):
         return self.library.trash.move({"items": list(refs)})
 
-    def files(self, folder="Files"):
-        return sorted(path.relative_to(self.library.archive / folder).as_posix() for path in (self.library.archive / folder).rglob("*") if path.is_file())
+    def files(self, folder="raw"):
+        """All originals, or all unpacked copies."""
+        return sorted(path.relative_to(self.library.archive).as_posix() for path in self.library.archive.glob(f"[A-Z]*/{folder}/**/*") if path.is_file())
 
     def test_a_loose_file_can_be_restored_until_the_trash_is_emptied(self):
         key, _ = self.add(b"one", "Client/a.svg")
         self.add(b"two", "Client/b.svg")
         self.assertEqual(self.trash(key), {"items": [key], "kept": []})
-        self.assertEqual((self.names(), self.files()), (["b.svg"], ["Client/a.svg", "Client/b.svg"]))
+        self.assertEqual((self.names(), self.files()), (["b.svg"], ["Vectors/raw/Client/a.svg", "Vectors/raw/Client/b.svg"]))
         self.assertEqual(self.library.overview()["trash"], 1)
         self.library = Library(self.library.archive, self.library.inbox)
         self.assertEqual(self.names(), ["b.svg"])
@@ -26,32 +27,32 @@ class TrashTest(LibraryCase):
         self.assertEqual((self.names(), self.library.trash.report()), (["a.svg", "b.svg"], []))
         self.trash(key)
         self.assertEqual(self.library.trash.empty(), {"deleted": 1, "freed": 3, "kept": []})
-        self.assertEqual(self.files(), ["Client/b.svg"])
+        self.assertEqual(self.files(), ["Vectors/raw/Client/b.svg"])
         self.assertFalse(self.library.directory(key).exists())
         with self.assertRaises(KeyError):
             self.library.get(key)
 
     def test_a_file_inside_an_archive_is_hidden_and_the_archive_stays_the_same(self):
         pack, data = self.github_pack()
-        self.assertIn("Presets/someone/looks/Kodak/Gold.xmp", self.files("Assets"))
+        self.assertIn("Presets/unpacked/someone/looks/Kodak/Gold.xmp", self.files("unpacked"))
         gold = next(item["id"] for *_, item, _ in self.library.entries()[1] if item["name"] == "Gold.xmp")
         self.assertEqual(self.trash(gold)["items"], [gold])
         self.assertNotIn("Gold.xmp", self.names())
-        self.assertNotIn("Presets/someone/looks/Kodak/Gold.xmp", self.files("Assets"))
+        self.assertNotIn("Presets/unpacked/someone/looks/Kodak/Gold.xmp", self.files("unpacked"))
         self.assertEqual(self.library.trash.report()[0]["archive"], "someone/looks")
         self.assertEqual(self.library.trash.empty()["deleted"], 0)
-        self.assertEqual((self.library.archive / "Files/looks-main.zip").read_bytes(), data)
+        self.assertEqual((self.library.archive / "Presets/raw/looks-main.zip").read_bytes(), data)
         self.library.trash.restore({"items": [gold]})
         self.assertIn("Gold.xmp", self.names())
-        self.assertIn("Presets/someone/looks/Kodak/Gold.xmp", self.files("Assets"))
+        self.assertIn("Presets/unpacked/someone/looks/Kodak/Gold.xmp", self.files("unpacked"))
 
     def test_a_whole_archive_moves_as_one(self):
         pack, _ = self.github_pack()
         self.assertEqual(self.trash("source:" + pack)["items"], [pack])
-        self.assertEqual((self.names(), self.files("Assets"), self.files()), ([], [], ["looks-main.zip"]))
+        self.assertEqual((self.names(), self.files("unpacked"), self.files()), ([], [], ["Presets/raw/looks-main.zip"]))
         self.assertEqual(self.library.trash.report()[0]["files"], 5)
         self.library.trash.restore({"items": [pack]})
-        self.assertEqual((len(self.names()), len(self.files("Assets"))), (5, 3))
+        self.assertEqual((len(self.names()), len(self.files("unpacked"))), (5, 3))
         self.trash("source:" + pack)
         self.library.trash.empty(pack)
         self.assertEqual((self.files(), self.library.packs), ([], {}))
@@ -84,7 +85,7 @@ class TrashTest(LibraryCase):
         self.assertEqual((self.trash(proof)["items"], len(self.trash(proof)["kept"])), ([], 1))
         key, _ = self.add(b"one", "a.svg")
         self.trash(key)
-        path = self.library.archive / "Files/a.svg"
+        path = self.library.archive / "Vectors/raw/a.svg"
         path.chmod(0o644)
         path.write_bytes(b"new")
         result = self.library.trash.empty()

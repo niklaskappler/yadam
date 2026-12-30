@@ -107,6 +107,8 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["Folder", await call("files?")],
     ["Folder", await call("files?deep=1")],
     ["Folder", await call("files?source=" + pack.id)],
+    ["LayoutReport", await call("layout")],
+    ["LayoutReport", await post("layout", {})],
     ["IntegrityReport", await post("integrity", {})],
     ["VersionCount", await post("versions", { items: [single.id, gif.id] })],
     ["AssetDetail", await call("assets/" + gif.id)],
