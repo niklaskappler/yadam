@@ -15,6 +15,20 @@ export function SelectButton({ item, name }: { item: Selectable; name: string })
     onClick={() => toggleSelected(ref)}>{active ? "✓" : "+"}</button>;
 }
 
+export const favorites = "favorites";
+
+export function FavoriteButton({ item, name }: { item: Selectable; name: string }) {
+  const { overview, refresh } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const ref = selectionRef(item);
+  const active = overview.favorites.includes(ref);
+  return <button type="button" className="select-button" aria-pressed={active} disabled={busy} aria-label={`Favorite ${name}`} title="Favorite" onClick={async () => {
+    setBusy(true);
+    try { await request("collections/" + favorites, post(active ? { remove: [ref] } : { add: [ref] })); refresh(); } catch { /* the star shows that nothing changed */ }
+    setBusy(false);
+  }}>{active ? "★" : "☆"}</button>;
+}
+
 export function CollectionDialog({ refs, onClose, onDone }: { refs: string[]; onClose: () => void; onDone?: () => void }) {
   const { overview, refresh } = useWorkspace();
   const router = useRouter();
@@ -31,8 +45,8 @@ export function CollectionDialog({ refs, onClose, onDone }: { refs: string[]; on
   }
 
   return <Dialog title={refs.length ? "Add to collection" : "New collection"} onClose={onClose}>
-    {refs.length > 0 && overview.collections.length > 0 && <ul className="pick-list">
-      {overview.collections.map((entry) => <li key={entry.id}>
+    {refs.length > 0 && overview.collections.some(({ id }) => id !== favorites) && <ul className="pick-list">
+      {overview.collections.filter(({ id }) => id !== favorites).map((entry) => <li key={entry.id}>
         <button type="button" onClick={() => run(async () => { await request("collections/" + entry.id, post({ add: refs })); return entry.id; })}>
           <span>{entry.name}</span><small>{entry.count}</small></button></li>)}
     </ul>}
@@ -59,6 +73,9 @@ export function SelectionBar({ collection, shown = [], onChanged }: { collection
     <div className="selection-bar" role="region" aria-label="Selection">
       <span>{message || `${selected.size} selected`}</span>
       {shown.some((ref) => !selected.has(ref)) && <button type="button" onClick={() => select(shown)}>Select all shown</button>}
+      {collection !== favorites && <button type="button" onClick={async () => {
+        try { await request("collections/" + favorites, post({ add: refs })); changed(); } catch (error) { setMessage(messageOf(error)); }
+      }}>Favorite</button>}
       <button type="button" onClick={() => setOpen("collection")}>Add to collection</button>
       <button type="button" onClick={() => setOpen("tags")}>Tag</button>
       <button type="button" onClick={() => setOpen("rights")}>Set rights</button>
@@ -69,7 +86,7 @@ export function SelectionBar({ collection, shown = [], onChanged }: { collection
           refresh();
           onChanged?.();
         } catch (error) { setMessage(messageOf(error)); }
-      }}>Remove from collection</button>}
+      }}>{collection === favorites ? "Remove from favorites" : "Remove from collection"}</button>}
       <button type="button" onClick={async () => {
         try { await moveToTrash(refs); } catch (error) { setMessage(messageOf(error)); }
       }}>Move to trash</button>

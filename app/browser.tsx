@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, startTransition, useCallback, useEffect, useState } from "react";
-import { browseUrl, contentsLabel, formFields, foundLabel, isPreset, mainGroups, messageOf, otherCount, post, request, selectionRef, sizeLabel, sourcePath, usages } from "./api";
+import { browseUrl, contentsLabel, countLabel, formFields, foundLabel, isPreset, mainGroups, messageOf, otherCount, post, request, selectionRef, sizeLabel, sourcePath, usages } from "./api";
 import { AssetDialog } from "./asset-dialog";
-import { SelectButton, SelectionBar } from "./collections";
+import { favorites, SelectButton, SelectionBar } from "./collections";
 import { PackCard, packUrl } from "./preset-pack";
 import { usePaged } from "./paged";
 import { type Reference, usePresetReference } from "./preset-preview";
 import { PresetBar, PresetTile } from "./preset-tile";
+import { SaveSearch } from "./saved-searches";
 import { RightsLabel, SourceDialog, UsedIn } from "./rights";
 import { FontCard, FontLine, SpecimenBar } from "./specimen";
 import { FileLine, MediaTile } from "./tiles";
-import type { Browse, Collection, FileItem, Group, Item, Source, SourceLink, Usage } from "./types";
+import type { Browse, FileItem, Group, Item, Source, Restrictions, SourceLink, Usage } from "./types";
 import { useWorkspace } from "./workspace-state";
 
 type Kind = "font" | "pack" | "preset" | "media" | "file";
@@ -173,7 +174,7 @@ function SourceHeading({ source, count, whole, onSaved }: { source: Source | nul
   </header>;
 }
 
-function CollectionHeading({ collection, count, onSaved }: { collection: Collection; count: string; onSaved: () => void }) {
+function CollectionHeading({ collection, count, onSaved }: { collection: NonNullable<Browse["collection"]>; count: string; onSaved: () => void }) {
   const router = useRouter();
   const [mode, setMode] = useState("");
   const [message, setMessage] = useState("");
@@ -184,6 +185,7 @@ function CollectionHeading({ collection, count, onSaved }: { collection: Collect
   return <header className="source-heading">
     <div className="title-row"><h1>{collection.name}</h1><p>{count}</p></div>
     {collection.description && <p className="lead">{collection.description}</p>}
+    <Restricted counts={collection.restrictions} />
     {mode === "edit" ? <form className="form inline-form" onSubmit={(event) => {
       event.preventDefault();
       const fields = formFields(event.currentTarget);
@@ -192,7 +194,7 @@ function CollectionHeading({ collection, count, onSaved }: { collection: Collect
       <label>Name<input name="name" required defaultValue={collection.name} /></label>
       <label>Description<input name="description" defaultValue={collection.description} /></label>
       <button className="button solid">Save</button><button type="button" className="button" onClick={() => setMode("")}>Cancel</button>
-    </form> : mode === "delete" ? <div className="button-row"><p>Delete this collection? Its assets stay in your library.</p>
+    </form> : collection.id === favorites ? null : mode === "delete" ? <div className="button-row"><p>Delete this collection? Its assets stay in your library.</p>
       <button type="button" className="button solid" onClick={() => run(async () => {
         await request(path, { method: "DELETE" });
         // Leaving and refreshing together avoids reloading the collection that was just deleted.
@@ -203,6 +205,14 @@ function CollectionHeading({ collection, count, onSaved }: { collection: Collect
         <button type="button" className="button" onClick={() => setMode("delete")}>Delete</button></div>}
     <p role="status">{message}</p>
   </header>;
+}
+
+const reasons: Record<keyof Restrictions, string> = { expired: "with an expired license", blocked: "marked do not use", trial: "for trial only", personal: "for personal use only", none: "not reviewed" };
+
+function Restricted({ counts }: { counts: Restrictions }) {
+  const found = (Object.keys(reasons) as (keyof Restrictions)[]).filter((reason) => counts[reason]);
+  if (!found.length) return null;
+  return <p className="rights-warning"><strong>Not free for commercial use:</strong> {found.map((reason) => `${countLabel("Files", counts[reason] ?? 0)} ${reasons[reason]}`).join(", ")}.</p>;
 }
 
 interface FacetEntry {
@@ -234,7 +244,7 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
   }).map(({ path, count }) => ({ value: path, label: path.split("/").at(-1) ?? "", count, depth: path.split("/").length - 1 }));
   return <nav className="index" aria-label="Filters">
     {(filters.source || filters.collection || filters.q) && <Facet title="Type" entries={types} current={filters.group}
-      href={(group) => link({ group, folder: "", tag: "", app: "" })} />}
+      href={(group) => link({ group, folder: "", tag: "", app: "", camera: "", year: "" })} />}
     {filters.group === "Design" && <Facet title="App" entries={Object.entries(data.apps).map(([value, count]) => ({ value, label: value, count }))} current={filters.app}
       href={(app) => link({ app })} />}
     {filters.source && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
@@ -244,5 +254,10 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
     {!filters.source && <Facet title="Rights" entries={(Object.entries(usages) as [Usage, string][]).map(([value, label]) => ({ value: value || "none", label, count: data.usages[value || "none"] ?? 0 }))
       .filter(({ value, count }) => count || filters.usage === value)}
       current={filters.usage} href={(usage) => link({ usage })} />}
+    {filters.group === "Images" && <Facet title="Camera" entries={Object.entries(data.cameras).map(([value, count]) => ({ value, label: value, count }))} current={filters.camera}
+      href={(camera) => link({ camera })} />}
+    {filters.group === "Images" && <Facet title="Taken" entries={Object.keys(data.years).sort().reverse().map((value) => ({ value, label: value, count: data.years[value] }))} current={filters.year}
+      href={(year) => link({ year })} />}
+    <SaveSearch filters={filters} />
   </nav>;
 }

@@ -80,6 +80,10 @@ test("the archive service answers what app/types.ts describes", async (context) 
   const rights = { usage: "personal", license: "MIT", holder: "Someone", url: "https://example.com", expires: "2030-01-31" };
   await post("sources/" + pack.id, { rights, documents: [single.id], tags: ["Film"], usedIn: ["Website"], notes: "Bought" });
   const { id: collection } = await post("collections", { name: "Best", add: ["set:" + pack.id, single.id] }) as { id: string };
+  await post("collections/favorites", { add: [loose.id] });
+  await post("searches", { name: "Film", query: "group=Presets&tag=Film" });
+  await post("sources/" + single.id, { rights: { ...rights, expires: "2020-01-31" } });
+  const gif = await upload("dot.gif", "GIF89a\x05\0\x05\0");
   const all = await call("assets") as Browse;
   const font = all.items.find((item) => item.family);
   assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
@@ -92,6 +96,8 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["Browse", await call("assets?collection=" + collection)],
     ["AssetDetail", await call("assets/" + family.id)],
     ["AssetDetail", await call("assets/" + loose.id)],
+    ["AssetDetail", await call("assets/" + gif.id)],
+    ["Browse", await call("assets?collection=favorites")],
     ["AssetDetail", await call(`assets/${pack.id}~1`)],
     ["Source", await call("sources/" + pack.id)],
     ["Source", await call("sources/" + encodeURIComponent("folder:Mine"))],

@@ -42,6 +42,8 @@ Yadam always previews and downloads from the original. The extracted copies are 
 
 Open **Review rights** on a source to record its usage, license, rights holder, expiry date, license link and where you used it. Attach receipts or license files as proof. Yadam points out known licenses it finds in the bundled documents, but a source stays **Not reviewed** until you decide. Filter any type by its rights status.
 
+The home page lists licenses that ended or end within 30 days. A collection tells you if it contains files that are not free for commercial use.
+
 ## Browse and preview
 
 - Every view has its own address, so back, forward and bookmarks work. Press `/` to search.
@@ -53,6 +55,9 @@ Open **Review rights** on a source to record its usage, license, rights holder, 
 - **Illustrator** files usually contain a PDF. **Open as PDF** shows all artboards.
 - **Figma** saves only a small one, about 400 pixels in size. For a closer look, export the design as PDF or PNG and add that too.
 - **Images, vectors and video** appear as a visual grid. Audio plays in the list. Text and license files open in place.
+- **Photo details:** Yadam reads size, camera, lens, settings, date and keywords from JPEG, PNG, WebP, TIFF and most raw files. Filter images by camera and year, search by camera or lens, and find keywords under **Tag**. The location is not read.
+- **Favorites:** mark an asset with ☆, or several with **Favorite** in the selection bar. They are a collection on the home page.
+- **Saved searches:** choose filters, for example favorites that are fonts for commercial use, then **Save this search**. It is always up to date.
 - **Zoom:** open an image or design preview and click it to see it at actual size. Drag to move around, and click again to fit it. You can also pinch, scroll while holding Command or Ctrl, or press `+`, `-` and `0`.
 - Select assets with **+**, then add them to a collection, tag them, set their rights or move them to the trash. Rights belong to a source, so setting them changes every file of that source.
 - RAR and 7z archives work like ZIPs. Reading them needs `bsdtar`, which is part of macOS. Archives inside other archives, encrypted files and other proprietary formats are listed without a preview.

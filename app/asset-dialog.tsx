@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
+import { dateLabel, displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
+import { FavoriteButton } from "./collections";
 import { Dialog } from "./dialog";
 import { SourceFacts } from "./rights";
-import type { AssetDetail, FileItem } from "./types";
+import type { AssetDetail, FileItem, PhotoDetails } from "./types";
 import { useWorkspace } from "./workspace-state";
 import { ZoomImage } from "./zoom-image";
 
@@ -62,6 +63,13 @@ function Stage({ item }: { item: AssetDetail }) {
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
 
+function PhotoFacts({ photo }: { photo: PhotoDetails }) {
+  const facts = { Size: photo.width && photo.height && `${photo.width} × ${photo.height} pixels`, Camera: photo.camera, Lens: photo.lens, Settings: photo.settings,
+    Taken: photo.taken && dateLabel(photo.taken), Keywords: photo.keywords?.join(", ") };
+  if (!Object.values(facts).some(Boolean)) return null;
+  return <dl className="facts">{Object.entries(facts).map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
 export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose: () => void; onMove: (step: number) => void }) {
   const { revision, refresh, moveToTrash } = useWorkspace();
   const [detail, setDetail] = useState<AssetDetail | null>(null);
@@ -92,6 +100,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
         {error && <p role="status">{error}</p>}
         {current && <>
           <div className="button-row">
+            <FavoriteButton item={{ id: item.id }} name={item.name} />
             {!item.locked && <a className="button solid" href={"/api/download/" + item.id}>Download</a>}
             {item.preview === "pdf" && <a className="button" href={"/api/preview/" + item.id} target="_blank" rel="noopener noreferrer">Open PDF</a>}
             {item.pdf && <a className="button" href={`/api/preview/${item.id}?as=pdf`} target="_blank" rel="noopener noreferrer">Open as PDF</a>}
@@ -100,6 +109,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
               try { if ((await moveToTrash([item.id])).items.length) onClose(); } catch (failure) { setError(messageOf(failure)); }
             }}>Move to trash</button>
           </div>
+          {current.photo && <PhotoFacts photo={current.photo} />}
           <SourceFacts source={current.source} folder={current.folder} path={current.archivePath} collections={current.collections} onSaved={refresh} />
           <TagEditor key={current.id} item={current} onSaved={refresh} />
         </>}

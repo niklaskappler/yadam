@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { countLabel, request, sizeLabel } from "./api";
-import { SelectButton, SelectionBar } from "./collections";
+import { FavoriteButton, SelectButton, SelectionBar } from "./collections";
 import { SourceFacts } from "./rights";
 import { cleanFamily, FontHero, SampleEditor, useFont } from "./specimen";
 import { TagEditor } from "./asset-dialog";
@@ -74,6 +74,7 @@ export function FamilyPage({ familyKey, initialStyle }: { familyKey: string; ini
       <h1>{name}</h1>
       <div className="button-row">
         <SelectButton item={{ family }} name={name} />
+        <FavoriteButton item={{ family }} name={name} />
         <a className="button solid" href={"/api/download/" + style}>Download {variant.fontStyle}</a>
         {detail?.source.original && <a className="button" href={"/api/download/" + detail.source.original.id}>Original archive</a>}
       </div>

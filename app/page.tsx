@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { browseUrl, contentsLabel, countLabel, mainGroups } from "./api";
+import { browseUrl, contentsLabel, countLabel, dateLabel, isExpired, mainGroups } from "./api";
 import { CollectionDialog } from "./collections";
 import { DuplicatesNote } from "./duplicate-list";
 import { RightsLabel } from "./rights";
+import { SavedSearches } from "./saved-searches";
 import { useWorkspace } from "./workspace-state";
 
 export default function Home() {
@@ -26,6 +27,11 @@ export default function Home() {
       {types.map(([group, count]) => <li key={group}><Link href={group === "Files" ? "/files" : browseUrl({ group })}>
         <span>{group}</span><small>{count.toLocaleString("en")}</small></Link></li>)}
     </ul>
+    {overview.expiring.length > 0 && <section className="home-section" aria-labelledby="expiring">
+      <h2 id="expiring">Licenses to renew</h2>
+      <ul className="table">{overview.expiring.map(({ id, name, expires }) => <li key={id}><Link href={browseUrl({ source: id })}>
+        <strong>{name}</strong><span>{isExpired(expires) ? "Ended" : "Ends"} {dateLabel(expires)}</span>{isExpired(expires) && <RightsLabel expires={expires} />}</Link></li>)}</ul>
+    </section>}
     {overview.sources.length > 0 && <section className="home-section" aria-labelledby="sources">
       <h2 id="sources">Sources</h2>
       <ul className="table">{overview.sources.map((source) => <li key={source.id}>
@@ -41,6 +47,7 @@ export default function Home() {
         <button type="button" className="button" onClick={() => setCreating(true)}>New collection</button>
       </div>
     </section>}
+    <SavedSearches />
     <DuplicatesNote />
     {overview.trash > 0 && <section className="home-section" aria-labelledby="trash"><h2 id="trash">Trash</h2>
       <ul className="table"><li><Link href="/trash"><strong>{countLabel("Entries", overview.trash)}</strong><span>Restore or delete</span></Link></li></ul></section>}

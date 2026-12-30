@@ -129,6 +129,11 @@ class Handler(BaseHTTPRequestHandler):
             elif self.command == "DELETE" and path.startswith("/api/collections/"):
                 library.delete_collection(path.rsplit("/", 1)[1])
                 self.json({"deleted": True})
+            elif self.command == "POST" and path == "/api/searches":
+                self.json({"id": library.searches.add(self.fields())}, 201)
+            elif self.command == "DELETE" and path.startswith("/api/searches/"):
+                library.searches.delete(path.rsplit("/", 1)[1])
+                self.json({"deleted": True})
             elif self.command == "POST" and path == "/api/links":
                 fields = self.fields()
                 title, url = text(fields, "title"), as_url(text(fields, "url"))

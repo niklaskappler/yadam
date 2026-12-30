@@ -21,7 +21,10 @@ from .fields import as_url, strings, text, web_address
 from .files import free_path, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
+from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
+from .reminders import expiring, restrictions
+from .searches import Searches
 from .selection import refs_of
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 from .trash import Trash, is_hidden
@@ -30,10 +33,11 @@ PAGE_SIZE = 48
 MAX_DUPLICATES = 500
 MAX_PREVIEW = 128 * CHUNK
 MAX_DESIGN = 1024 * CHUNK
+FAVORITES = "favorites"
 
 
 def item_tags(pack, item):
-    return sorted({*item["inferred"], *pack["tags"], *pack["edits"].get(item["id"], [])}, key=str.casefold)
+    return sorted({*item["inferred"], *item.get("photo", {}).get("keywords", []), *pack["tags"], *pack["edits"].get(item["id"], [])}, key=str.casefold)
 
 
 def parents(folder):
@@ -59,6 +63,7 @@ class Library:
         self.collections = {}
         if self.collections_file.exists():
             self.collections = json.loads(self.collections_file.read_text(encoding="utf-8"))
+        self.searches = Searches(self)
         self.scan_state = {"running": False}
         manifests = [*archive.glob("[0-9a-f][0-9a-f]/*/metadata.json"),
                      *(archive / ".yadam").glob("[0-9a-f][0-9a-f]/*/metadata.json")]
@@ -228,6 +233,9 @@ class Library:
             if undescribed_design(root):
                 with original.open("rb") as stream:
                     describe_design(root, stream)
+            if undescribed_photo(root):
+                with original.open("rb") as stream:
+                    describe_photo(root, stream)
             if root["ext"] == "webloc" and length <= 64 * 1024 and not url:
                 with suppress(ValueError, OSError, TypeError, AttributeError, OverflowError):
                     link = plistlib.loads(original.read_bytes())
@@ -290,6 +298,7 @@ class Library:
             members.append(item)
         self.describe_presets(members, archive)
         self.describe_designs(members, archive)
+        self.describe_photos(members, archive)
         return identify({**pack, "members": members}, archive)
 
     def describe_presets(self, members, archive):
@@ -315,6 +324,17 @@ class Library:
                         with unpacked(stream) as copy:
                             describe_design(item, copy)
 
+    def describe_photos(self, members, archive):
+        entries = archive.infolist()
+        for item in members:
+            if not undescribed_photo(item):
+                continue
+            describe_photo(item, None)
+            if not item.get("locked"):
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
+                    with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
+                        describe_photo(item, stream)
+
     def cover(self, asset_id, page=1):
         """A picture inside a design file. All of them are kept, because large files take a while to read."""
         key, _, item = self.get(asset_id)
@@ -338,9 +358,9 @@ class Library:
         return pages[page - 1]
 
     def prepare_contents(self, key, pack):
-        """Describe presets and design files that were imported before Yadam read their contents."""
+        """Describe presets, design files and photos that were imported before Yadam read their contents."""
         items = pack["members"] or [pack["root"]]
-        if not any(undescribed(item) or undescribed_design(item) for item in items):
+        if not any(undescribed(item) or undescribed_design(item) or undescribed_photo(item) for item in items):
             return
         items = [dict(item) for item in items]
         original = self.original(key, pack)
@@ -348,12 +368,15 @@ class Library:
             with self.contents(key, pack) as archive:
                 self.describe_presets(items, archive)
                 self.describe_designs(items, archive)
+                self.describe_photos(items, archive)
         else:
             with original.open("rb") as stream:
                 if undescribed(items[0]):
                     describe_preset(items[0], stream)
-                else:
+                elif undescribed_design(items[0]):
                     describe_design(items[0], stream)
+                else:
+                    describe_photo(items[0], stream)
         with self.lock:
             self.save(key, {**self.packs[key], **({"members": items} if pack["members"] else {"root": items[0]})})
 
@@ -614,7 +637,9 @@ class Library:
                 tags.setdefault(tag, set()).add(unit)
         with self.lock:
             collections = [{"id": key, "name": value["name"], "description": value["description"],
-                            "count": len(refs & set(value["items"]))} for key, value in self.collections.items()]
+                            "count": len(refs & set(value["items"]))} for key, value in self.collections.items()
+                           if key != FAVORITES or refs & set(value["items"])]
+            favorites = self.collections.get(FAVORITES, {}).get("items", [])
         return {
             "files": len(rows),
             "trash": self.trash.count(),
@@ -626,7 +651,10 @@ class Library:
                 "rights": packs[source["id"]].get("rights", {}),
                 "detected": packs[source["id"]].get("detected", {}),
             } for source in sources.values() if not source["single"]), key=lambda source: source["name"].casefold()),
-            "collections": sorted(collections, key=lambda entry: entry["name"].casefold()),
+            "collections": sorted(collections, key=lambda entry: (entry["id"] != FAVORITES, entry["name"].casefold())),
+            "favorites": favorites,
+            "searches": self.searches.list(),
+            "expiring": expiring(rows),
         }
 
     tags = staticmethod(item_tags)
@@ -634,7 +662,7 @@ class Library:
     def summary(self, source, pack, item, folder):
         """An asset as lists show it."""
         rights = pack.get("rights", {})
-        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover"}}
+        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover", "photo"}}
         result.update(tags=item_tags(pack, item), folder=folder, source={field: source[field] for field in ("id", "name", "single")},
                       usage=rights.get("usage", ""), expires=rights.get("expires", ""))
         if item.get("fontDetails"):
@@ -648,7 +676,7 @@ class Library:
         def param(name):
             return query.get(name, [""])[0]
         search = param("q").casefold().split()
-        group, source_id, folder, tag, usage, app = (param(name) for name in ("group", "source", "folder", "tag", "usage", "app"))
+        group, source_id, folder, tag, usage, app, camera, year = (param(name) for name in ("group", "source", "folder", "tag", "usage", "app", "camera", "year"))
         try:
             page = max(1, int(param("page") or 1))
         except ValueError:
@@ -657,7 +685,10 @@ class Library:
         collection = None
         if param("collection"):
             with self.lock:
-                collection = self.collections[param("collection")]
+                collection = self.collections.get(param("collection"))
+                if not collection and param("collection") != FAVORITES:
+                    raise KeyError(param("collection"))
+                collection = collection or {"name": "Favorites", "description": "", "items": []}
         # Assets in the trash keep their place in a collection, but do not count.
         refs = set(collection["items"]) & set().union(*(refs_of(row[0], row[3]) for row in rows)) if collection else set()
         matches = []
@@ -665,7 +696,8 @@ class Library:
         matching_families = {}
         preset_totals = {}
         matching_presets = {}
-        groups, sources, folders, tags, usages, apps = {}, {}, {}, {}, {}, {}
+        groups, sources, folders, tags, usages, apps, cameras, years = {}, {}, {}, {}, {}, {}, {}, {}
+        rights = []
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
@@ -677,12 +709,15 @@ class Library:
             if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else ""}:
                 continue
             unit = family or item["id"]
+            if collection:
+                rights.append((pack.get("rights", {}).get("usage", ""), pack.get("rights", {}).get("expires", "")))
+            photo = item.get("photo", {})
             result = self.summary(source, pack, item, place)
             own_tags = result["tags"]
             if family:
                 families.setdefault(family, []).append(result)
             haystack = " ".join([source["name"], pack["root"]["name"], pack["source"], pack["notes"], item["path"], kind,
-                                 item.get("fontFamily", ""), item.get("fontStyle", ""), *own_tags]).casefold()
+                                 item.get("fontFamily", ""), item.get("fontStyle", ""), photo.get("camera", ""), photo.get("lens", ""), *own_tags]).casefold()
             if not all(word in haystack for word in search):
                 continue
             own_app = APP_OF.get(item["ext"], "")
@@ -697,6 +732,13 @@ class Library:
             if own_app:
                 apps.setdefault(own_app, set()).add(unit)
             if app and app != own_app:
+                continue
+            taken = photo.get("taken", "")[:4]
+            for value, chosen, counts in ((photo.get("camera", ""), not year or year == taken, cameras),
+                                          (taken, not camera or camera == photo.get("camera"), years)):
+                if value and chosen:
+                    counts.setdefault(value, set()).add(unit)
+            if (camera and camera != photo.get("camera")) or (year and year != taken):
                 continue
             sources.setdefault((source["name"], source["id"]), set()).add(unit)
             for path in ([place] if family else parents(place)):
@@ -748,9 +790,11 @@ class Library:
                             for path, units in sorted(folders.items(), key=lambda entry: [natural(part) for part in entry[0].split("/")]) if path],
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
                 "apps": {name: len(units) for name, units in sorted(apps.items())},
+                "cameras": {name: len(units) for name, units in sorted(cameras.items(), key=lambda entry: entry[0].casefold())},
+                "years": {name: len(units) for name, units in sorted(years.items(), reverse=True)},
                 "usages": {name: len(units) for name, units in usages.items()},
                 "collection": collection and {"id": param("collection"), "name": collection["name"],
-                                              "description": collection["description"], "count": len(refs)}}
+                                              "description": collection["description"], "count": len(refs), "restrictions": restrictions(rights)}}
 
     def edit(self, asset_id, fields):
         self.get(asset_id)
@@ -855,7 +899,7 @@ class Library:
 
     def edit_collection(self, key, fields):
         with self.lock:
-            entry = self.collections[key]
+            entry = self.collections.get(key) or ({"name": "Favorites", "description": "", "items": []} if key == FAVORITES else self.collections[key])
             removed = set(strings(fields, "remove"))
             items = [item for item in dict.fromkeys([*entry["items"], *strings(fields, "add")]) if item not in removed]
             self.save_collections({**self.collections, key: {

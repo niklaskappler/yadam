@@ -127,9 +127,14 @@ export interface Browse {
   tags: Record<string, number>;
   /** Design files by the app that made them. */
   apps: Record<string, number>;
+  cameras: Record<string, number>;
+  years: Record<string, number>;
   usages: Partial<Record<Exclude<Usage, ""> | "none", number>>;
-  collection: Collection | null;
+  collection: (Collection & { restrictions: Restrictions }) | null;
 }
+
+/** Why files of a collection are not free for commercial work, with the number of files for each reason. */
+export type Restrictions = Partial<Record<Exclude<Usage, "" | "commercial"> | "none" | "expired", number>>;
 
 export interface ListedFile extends FileItem {
   /** An ISO date. */
@@ -166,7 +171,19 @@ export interface SourceSummary {
   detected: Detected;
 }
 
+export interface SavedSearch {
+  id: string;
+  name: string;
+  /** The filters of the address. */
+  query: string;
+}
+
 export interface Overview {
+  /** What was marked as a favorite, named as in a selection. */
+  favorites: string[];
+  searches: SavedSearch[];
+  /** Sources whose license ended or ends within a month. */
+  expiring: { id: string; name: string; expires: string }[];
   /** Entries in the trash. */
   trash: number;
   /** Every single file. In groups, the styles of a font family count as one. */
@@ -241,7 +258,20 @@ export interface Source extends SourceSummary {
   documents: DocumentLink[];
 }
 
+export interface PhotoDetails {
+  width?: number;
+  height?: number;
+  camera?: string;
+  lens?: string;
+  /** Local time of the camera, without a zone. */
+  taken?: string;
+  settings?: string;
+  keywords?: string[];
+}
+
 export interface AssetDetail extends FileBase {
+  /** Read from the file, for images. */
+  photo?: PhotoDetails;
   path: string;
   inferred: string[];
   fontDetails?: Record<string, string>;

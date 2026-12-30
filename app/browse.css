@@ -73,6 +73,11 @@
 .file-tile .media-open :is(img, video) { object-fit: contain; }
 .file-tile b { color: var(--ink); font-size: 56px; line-height: 1; font-weight: 400; }
 
+.rights-warning { max-width: 80ch; }
+.rights-warning strong { font-weight: 500; }
+.saved-searches li { display: flex; align-items: center; gap: 16px; }
+.saved-searches li a { flex: 1; }
+
 .trash-lines { margin-top: 12px; border-top: 1px solid var(--ink); }
 .trash-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 160px 104px 260px; align-items: center; gap: 16px; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .trash-lines li > div:first-child { display: grid; overflow-wrap: anywhere; }

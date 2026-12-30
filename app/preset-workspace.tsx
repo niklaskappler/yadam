@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { displayName } from "./api";
 import { TagEditor } from "./asset-dialog";
-import { SelectButton, SelectionBar } from "./collections";
+import { FavoriteButton, SelectButton, SelectionBar } from "./collections";
 import { PresetNeighbors, PresetPlace } from "./preset-pack";
 import { PresetComparison, readPresetAsset, usePresetReference } from "./preset-preview";
 import { SourceFacts } from "./rights";
@@ -153,6 +153,7 @@ export default function PresetWorkspace({ id }: { id: string }) {
         <h1>{name}</h1>
         <div className="button-row">
           <SelectButton item={preset.asset} name={name} />
+          <FavoriteButton item={preset.asset} name={name} />
           <a className="button" href={"/api/download/" + id}>Download</a>
           <button type="button" className="button solid" disabled={!edited && !template} onClick={exportFile}>{edited ? "Export edited XMP" : template ? "Convert to XMP" : "Export edited XMP"}</button>
         </div>

@@ -74,6 +74,9 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `__main__.py` | Command line and start |
 | `api.py` | HTTP routes, errors, downloads and range requests |
 | `library.py` | The library: import, extract, search, edit, collections |
+| `photos.py` | Size, camera, date and keywords inside images |
+| `searches.py` | Saved searches |
+| `reminders.py` | Licenses that end soon, and restricted files in collections |
 | `selection.py` | Changes to many assets at once: tags and rights |
 | `trash.py` | Moves to the trash, restores, and deletes for good on request |
 | `duplicates.py` | Finds loose copies of archived files and removes them on request |
@@ -112,7 +115,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | Request | Purpose |
 |---|---|
 | `GET /api/overview` | Types, sources, tags and collections with counts |
-| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&page=` | Search and browse |
+| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&app=&camera=&year=&page=` | Search and browse |
 | `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |
@@ -124,5 +127,6 @@ The API is made for the app and can change between versions. Paths are the same 
 | `POST /api/trash/restore` | Take entries out of the trash |
 | `GET`, `POST /api/duplicates` | Loose copies of archived files, remove them for one source |
 | `POST /api/collections`, `POST`, `DELETE /api/collections/<id>` | Create, change and delete collections |
+| `POST /api/searches`, `DELETE /api/searches/<id>` | Save and remove searches |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |
 | `GET /api/health` | Whether the storage is available |
