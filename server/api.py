@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 from .archives import CHUNK
 from .designs import cover_type
 from .fields import as_url, text
+from .folders import list_folder
 from .formats import MIME
 
 
@@ -63,6 +64,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command in {"GET", "HEAD"}:
                 if path == "/api/assets":
                     self.json(library.browse(query))
+                elif path == "/api/files":
+                    self.json(list_folder(library, query))
                 elif path == "/api/overview":
                     self.json(library.overview())
                 elif path.startswith("/api/assets/"):

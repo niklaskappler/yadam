@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, startTransition, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, startTransition, useCallback, useEffect, useState } from "react";
 import { browseUrl, contentsLabel, foundLabel, formFields, isPreset, mainGroups, messageOf, otherCount, post, request, sizeLabel, sourcePath, usages } from "./api";
 import { AssetDialog } from "./asset-dialog";
 import { SelectButton, SelectionBar } from "./collections";
 import { PackCard, packUrl } from "./preset-pack";
+import { usePaged } from "./paged";
 import { type Reference, usePresetReference } from "./preset-preview";
 import { PresetBar, PresetTile } from "./preset-tile";
 import { RightsLabel, SourceDialog, UsedIn } from "./rights";
@@ -44,58 +45,17 @@ export function Browser() {
   return <Results key={query} query={query} />;
 }
 
-// Going back to a view shows what was already loaded, at the same scroll position.
-const visited = new Map<string, Browse>();
-
 function Results({ query }: { query: string }) {
   const router = useRouter();
-  const { revision, refresh } = useWorkspace();
+  const { refresh } = useWorkspace();
   const params: Filters = Object.fromEntries(new URLSearchParams(query));
   const { view = "", ...filters } = params;
   const listParams = new URLSearchParams(query);
   listParams.delete("view");
   const listQuery = listParams.toString();
-  const [data, setData] = useState(() => visited.get(listQuery) ?? null);
-  const [error, setError] = useState("");
+  const { data, error, sentinel } = usePaged<Browse>("assets?" + listQuery);
   const [opened, setOpened] = useState<FileItem | null>(null);
-  const loading = useRef(false);
-  const sentinel = useRef<HTMLParagraphElement>(null);
-  const pages = useRef(data?.page ?? 1);
   const link: LinkTo = (changes) => browseUrl({ ...params, ...changes });
-
-  useEffect(() => {
-    let active = true;
-    loading.current = true;
-    const wanted = Array.from({ length: pages.current }, (_, index) => request<Browse>(`assets?${listQuery}&page=${index + 1}`));
-    Promise.all(wanted).then((results) => {
-      if (!active) return;
-      const next = { ...results.at(-1)!, items: results.flatMap(({ items }) => items) };
-      visited.set(listQuery, next);
-      if (visited.size > 20) visited.delete([...visited.keys()][0]);
-      setData(next);
-      setError("");
-    }).catch((failure) => { if (active) setError(failure.message); }).finally(() => { if (active) loading.current = false; });
-    return () => { active = false; };
-  }, [listQuery, revision]);
-
-  const more = useCallback(async () => {
-    if (loading.current || !data || data.page >= data.pages) return;
-    loading.current = true;
-    try {
-      const next = await request<Browse>(`assets?${listQuery}&page=${data.page + 1}`);
-      const merged = { ...next, items: [...data.items, ...next.items] };
-      pages.current = next.page;
-      visited.set(listQuery, merged);
-      setData(merged);
-    } catch (failure) { setError(messageOf(failure)); }
-    loading.current = false;
-  }, [data, listQuery]);
-  useEffect(() => {
-    if (!sentinel.current) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) more(); }, { rootMargin: "900px" });
-    observer.observe(sentinel.current);
-    return () => observer.disconnect();
-  }, [more]);
 
   const browsable = data?.items.filter((item): item is FileItem => ["media", "file"].includes(kindOf(item))) ?? [];
   const move = useCallback((step: number) => setOpened((current) => {
@@ -181,7 +141,7 @@ function Heading({ filters, data, onSaved }: { filters: Filters; data: Browse; o
   const count = foundLabel(filters.group ?? "Everything", data);
   if (filters.source) return <SourceHeading source={source} count={count} whole={!filters.folder} onSaved={onSaved} />;
   if (data.collection) return <CollectionHeading key={data.collection.id + data.collection.name} collection={data.collection} count={count} onSaved={onSaved} />;
-  return <header className="title-row"><h1>{filters.group ?? (filters.q ? `“${filters.q}”` : "Everything")}</h1><p>{count}</p></header>;
+  return <header className="title-row"><h1>{filters.group === "Files" ? "Other files" : filters.group ?? (filters.q ? `“${filters.q}”` : "Everything")}</h1><p>{count}</p></header>;
 }
 
 function SourceHeading({ source, count, whole, onSaved }: { source: Source | null; count: string; whole: boolean; onSaved: () => void }) {
@@ -246,7 +206,7 @@ interface FacetEntry {
   depth?: number;
 }
 
-function Facet({ title, entries, current, href }: { title: string; entries: FacetEntry[]; current?: string; href: (value: string) => string }) {
+export function Facet({ title, entries, current, href }: { title: string; entries: FacetEntry[]; current?: string; href: (value: string) => string }) {
   if (!entries.length) return null;
   return <section><h2>{title}</h2><ul>{entries.map(({ value, label, count, depth = 0 }) => {
     const active = current === value;
@@ -258,7 +218,7 @@ function Facet({ title, entries, current, href }: { title: string; entries: Face
 function Index({ filters, data, link }: { filters: Filters; data: Browse; link: LinkTo }) {
   const files = otherCount(data.groups);
   const types: FacetEntry[] = [...mainGroups.filter((group) => data.groups[group]).map((group) => ({ value: group, label: group, count: data.groups[group] ?? 0 })),
-    ...(files ? [{ value: "Files", label: "Files", count: files }] : [])];
+    ...(files ? [{ value: "Files", label: "Other", count: files }] : [])];
   const inside = filters.folder ?? "";
   // A pack of a normal size shows its whole structure. In larger ones, deeper folders appear along the open path.
   const folders = data.folders.filter(({ path }) => {

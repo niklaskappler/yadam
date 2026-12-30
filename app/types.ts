@@ -131,6 +131,25 @@ export interface Browse {
   collection: Collection | null;
 }
 
+export interface ListedFile extends FileItem {
+  /** An ISO date. */
+  added: string;
+}
+
+/** One folder of the library. Without a source it is the top, where each source is a folder. */
+export interface Folder {
+  source: { id: string; name: string } | null;
+  path: string;
+  folders: { source: string; path: string; name: string; count: number; size: number }[];
+  items: ListedFile[];
+  /** Files in this folder and below, and their size in bytes. */
+  files: number;
+  size: number;
+  groups: Counts;
+  page: number;
+  pages: number;
+}
+
 export interface Collection {
   id: string;
   name: string;
@@ -148,6 +167,8 @@ export interface SourceSummary {
 }
 
 export interface Overview {
+  /** Every single file. In groups, the styles of a font family count as one. */
+  files: number;
   groups: Counts;
   tags: Record<string, number>;
   sources: SourceSummary[];

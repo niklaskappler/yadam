@@ -40,7 +40,7 @@ interface WorkspaceValue {
 }
 export type { Background, Specimen };
 
-const emptyOverview: WorkspaceValue["overview"] = { groups: {}, tags: {}, sources: [], collections: [], ready: false };
+const emptyOverview: WorkspaceValue["overview"] = { files: 0, groups: {}, tags: {}, sources: [], collections: [], ready: false };
 const initialSpecimen: Specimen = { text: null, size: 96, leading: 105, tracking: -10 };
 const nextBackground: Record<BackgroundMode, BackgroundMode> = { photo: "white", white: "black", black: "photo" };
 const Workspace = createContext<WorkspaceValue | null>(null);

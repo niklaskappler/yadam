@@ -78,6 +78,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `archives.py` | Checksums, and RAR and 7z through `bsdtar` |
 | `fonts.py` | Font names, tags and families |
 | `presets.py` | Preset packs, chapters and covers |
+| `folders.py` | The library as folders, for the Files page |
 | `designs.py` | The pictures inside Figma, XD, Sketch, InDesign and Illustrator files |
 | `sources.py` | Source names, licenses and safe folder names |
 | `formats.py` | Known file types and how a file is described |
@@ -86,11 +87,13 @@ Files are written under a temporary name and then renamed, so an interruption le
 
 ## The app
 
-The app is written in TypeScript. Pages follow the Next.js App Router: `app/page.tsx` is the home page, `app/browse/` lists assets, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, and `app/duplicates/` cleans up copies.
+The app is written in TypeScript. Pages follow the Next.js App Router: `app/page.tsx` is the home page, `app/browse/` lists assets by type, `app/files/` shows them in their folders, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, and `app/duplicates/` cleans up copies.
 
 | File | Job |
 |---|---|
 | `browser.tsx` | The browse view. All filters are in the address. |
+| `file-browser.tsx` | The Files page, with every file in its original folder |
+| `paged.ts` | Lists that load page by page |
 | `workspace-state.tsx` | Shared state, such as the selection and the preview photo |
 | `types.ts` | What the archive service answers. A test compares it with real responses. |
 | `api.ts` | Requests to the API, and labels |
