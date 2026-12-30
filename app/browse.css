@@ -33,6 +33,8 @@
 .media-vectors .media-open { background: var(--surface); }
 .media-vectors .media-open img { padding: 12%; object-fit: contain; }
 .media-3d .media-open img { object-fit: contain; }
+.media-add-ons .media-open { background: #fff; }
+.media-add-ons .media-open img { object-fit: contain; }
 .media-design .media-open img { object-position: top; }
 .media-tile > p, .preset-tile > p { padding-top: 8px; font-size: 13px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-tile .select-button, .preset-tile .select-button { position: absolute; top: 8px; right: 8px; background: var(--surface); opacity: 0; }

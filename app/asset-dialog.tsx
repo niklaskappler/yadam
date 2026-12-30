@@ -59,7 +59,7 @@ function Stage({ item }: { item: AssetDetail }) {
   const url = "/api/preview/" + item.id;
   if (item.locked) return <p>This file is encrypted. Open the original archive to use it.</p>;
   if (item.pages) return <Pages key={item.id} item={item} count={item.pages} />;
-  if (item.preview === "image") return <ZoomImage key={item.id} src={url} alt={item.name} enlarge={item.group !== "Design"} vector={item.ext === "svg"} />;
+  if (item.preview === "image") return <ZoomImage key={item.id} src={url} alt={item.name} enlarge={!["Design", "Add-ons"].includes(item.group)} vector={item.ext === "svg"} />;
   if (item.preview === "model") return <ModelViewer key={item.id} id={item.id} name={item.name} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <p><Link href={soundUrl(item.id)}>Open this sound</Link></p>;
