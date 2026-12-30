@@ -48,6 +48,13 @@ class ApiTest(LibraryCase):
         code, headers, body = self.request("GET", "/preview/" + key)
         self.assertEqual((code, headers["Content-Type"], body), (200, "image/png", picture))
         self.assertEqual(self.request("GET", "/download/" + key)[2], data)
+        logo = self.upload("Logo.ai", b"%PDF-1.5")["id"]
+        self.assertEqual(self.request("GET", "/preview/" + logo)[0], 404)
+        code, headers, body = self.request("GET", f"/preview/{logo}?as=pdf")
+        self.assertEqual((code, headers["Content-Type"], body), (200, "application/pdf", b"%PDF-1.5"))
+        self.assertIn("sandbox", headers["Content-Security-Policy"])
+        self.assertNotEqual(self.request("GET", f"/preview/{key}?as=pdf")[1]["Content-Type"], "application/pdf")
+        self.assertEqual(self.request("GET", f"/preview/{key}?page=2")[0], 404)
         empty, _ = self.add_zip("Empty.xd", {"manifest": "{}"})
         self.assertEqual(self.request("GET", "/preview/" + empty)[0], 404)
 

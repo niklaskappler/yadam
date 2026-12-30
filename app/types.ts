@@ -48,6 +48,10 @@ interface FileBase extends PresetFile {
   preview: Preview;
   /** Whether the name suggests a license, readme or receipt. */
   rights: boolean;
+  /** For design files with a picture of more than one page. */
+  pages?: number;
+  /** An Illustrator file that is also a PDF. */
+  pdf?: true;
   presetGroup?: string;
   fontFamily?: string;
   fontStyle?: string;
@@ -121,6 +125,8 @@ export interface Browse {
   sources: { id: string; name: string; count: number }[];
   folders: { path: string; count: number }[];
   tags: Record<string, number>;
+  /** Design files by the app that made them. */
+  apps: Record<string, number>;
   usages: Partial<Record<Exclude<Usage, ""> | "none", number>>;
   collection: Collection | null;
 }

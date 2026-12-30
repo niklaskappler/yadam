@@ -1,13 +1,15 @@
+from base64 import b64encode
 import io
 import json
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from server.designs import MAX_COVER, read_cover
+from server.designs import MAX_COVER, read_pages
 from server.library import Library
 from tests.support import LibraryCase
 
 PNG = b"\x89PNG\r\n\x1a\n"
+JPEG = b"\xff\xd8\xff"
 
 
 def design(files):
@@ -16,6 +18,22 @@ def design(files):
         for name, content in files.items():
             container.writestr(name, content)
     return data.getvalue()
+
+
+def metadata(*pages, section="PageInfo"):
+    """Adobe apps break the encoded pictures into lines with an XML line break."""
+    images = "".join(f"<rdf:li><xmpGImg:image>{b64encode(page).decode()[:8]}&#xA;{b64encode(page).decode()[8:]}</xmpGImg:image></rdf:li>" for page in pages)
+    return f'<?xpacket begin="" id=""?><xmp:{section}><rdf:Seq>{images}</rdf:Seq></xmp:{section}><?xpacket end="w"?>'.encode()
+
+
+def indesign(*pages, outdated=b""):
+    def header(version, blocks):
+        block = bytearray(4096)
+        block[:4] = b"\x06\x06\xed\xf5"
+        block[264:272] = version.to_bytes(8, "little")
+        block[280:284] = blocks.to_bytes(4, "little")
+        return bytes(block)
+    return header(7, 3) + header(6, 2) + metadata(outdated).ljust(4096, b"\0") + b"object" + metadata(*pages)
 
 
 class DesignsTest(LibraryCase):
@@ -44,8 +62,43 @@ class DesignsTest(LibraryCase):
             with self.assertRaises(KeyError):
                 self.library.cover(key)
         with patch("server.designs.MAX_COVER", 4):
-            self.assertEqual(read_cover("fig", io.BytesIO(design({"thumbnail.png": PNG}))), b"")
+            self.assertEqual(read_pages("fig", io.BytesIO(design({"thumbnail.png": PNG}))), [])
         self.assertGreater(MAX_COVER, 1024 * 1024)
+
+    def test_indesign_files_show_every_saved_page(self):
+        pages = [JPEG + bytes([number]) * 20 for number in range(3)]
+        data = indesign(*pages, outdated=JPEG + b"old")
+        loose, _ = self.add(data, "book.indd")
+        packed, _ = self.add_zip("job.zip", {"Job/other.indd": data + b"x", "Job/one.indd": indesign(pages[0])})
+        items = self.items(app="InDesign")
+        self.assertEqual({name: item.get("pages") for name, item in items.items()}, {"book.indd": 3, "other.indd": 3, "one.indd": None})
+        for asset_id in (loose, items["other.indd"]["id"]):
+            # The first request keeps all pages, the second one reads them back.
+            self.assertEqual([self.library.cover(asset_id, page) for page in (2, 1, 3)], [pages[1], pages[0], pages[2]])
+            for page in (0, 4):
+                with self.assertRaises(KeyError):
+                    self.library.cover(asset_id, page)
+
+    def test_damaged_indesign_files_are_kept_without_a_preview(self):
+        for name, data in {"a.indd": b"project", "b.indd": indesign(JPEG)[:9000], "c.indd": indesign(b"<html>"), "d.indd": indesign(JPEG).replace(b"&#xA;", b"\0")}.items():
+            self.assertTrue(self.add(data, name)[1])
+            self.assertEqual(self.items(group="Design")[name]["preview"], "", name)
+
+    def test_illustrator_files_can_be_opened_as_pdf(self):
+        self.add(b"%PDF-1.5 " + metadata(JPEG + b"logo", section="Thumbnails"), "logo.ai")
+        self.add(b"%!PS-Adobe-3.0", "old.ai")
+        items = self.items(app="Illustrator")
+        self.assertEqual([(name, item["preview"], item.get("pdf")) for name, item in items.items()], [("logo.ai", "image", True), ("old.ai", "", None)])
+        self.assertEqual(self.library.cover(items["logo.ai"]["id"]), JPEG + b"logo")
+
+    def test_design_files_are_filtered_by_app(self):
+        for name in ("a.fig", "b.jam", "c.xd", "d.psd", "e.idml", "f.svg"):
+            self.add(name.encode(), name)
+        everything = self.library.browse({"group": ["Design"]})
+        self.assertEqual(everything["apps"], {"Figma": 2, "InDesign": 1, "Photoshop": 1, "XD": 1})
+        figma = self.library.browse({"group": ["Design"], "app": ["Figma"]})
+        self.assertEqual((figma["matches"], figma["apps"], figma["usages"]), (2, everything["apps"], {"none": 2}))
+        self.assertEqual(self.library.browse({"group": ["Design"], "app": ["Paint"]})["matches"], 0)
 
     def test_files_without_a_preview_come_last(self):
         for name, files in {"a.fig": {}, "b.fig": {"thumbnail.png": PNG}, "c.xd": {"preview.png": PNG}}.items():

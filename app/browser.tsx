@@ -268,7 +268,9 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
   }).map(({ path, count }) => ({ value: path, label: path.split("/").at(-1) ?? "", count, depth: path.split("/").length - 1 }));
   return <nav className="index" aria-label="Filters">
     {(filters.source || filters.collection || filters.q) && <Facet title="Type" entries={types} current={filters.group}
-      href={(group) => link({ group, folder: "", tag: "" })} />}
+      href={(group) => link({ group, folder: "", tag: "", app: "" })} />}
+    {filters.group === "Design" && <Facet title="App" entries={Object.entries(data.apps).map(([value, count]) => ({ value, label: value, count }))} current={filters.app}
+      href={(app) => link({ app })} />}
     {filters.source && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
     {!filters.source && <Facet title="Source" entries={data.sources.map(({ id, name, count }) => ({ value: id, label: name, count }))}
       href={(source) => link({ source, folder: "" })} />}

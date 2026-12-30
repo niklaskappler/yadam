@@ -78,7 +78,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `archives.py` | Checksums, and RAR and 7z through `bsdtar` |
 | `fonts.py` | Font names, tags and families |
 | `presets.py` | Preset packs, chapters and covers |
-| `designs.py` | The pictures inside Figma, XD and Sketch files |
+| `designs.py` | The pictures inside Figma, XD, Sketch, InDesign and Illustrator files |
 | `sources.py` | Source names, licenses and safe folder names |
 | `formats.py` | Known file types and how a file is described |
 | `fields.py` | Checks for values from the browser |

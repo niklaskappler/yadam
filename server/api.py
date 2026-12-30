@@ -79,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif path == "/api/inbox":
                     self.json({**library.scan_state, "path": str(library.inbox)})
                 elif path.startswith(("/preview/", "/download/")):
-                    self.file(path.rsplit("/", 1)[1], path.startswith("/download/"))
+                    self.file(path.rsplit("/", 1)[1], path.startswith("/download/"), query)
                 else:
                     self.json({"error": "Page not found."}, 404)
                 return
@@ -139,14 +139,16 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Invalid metadata.")
         return value
 
-    def file(self, asset_id, download):
+    def file(self, asset_id, download, query):
         library = self.server.library
         _, _, item = library.get(asset_id)
-        if item.get("locked") or (not download and not item["preview"]):
+        as_pdf = bool(item.get("pdf")) and query.get("as") == ["pdf"]
+        if item.get("locked") or (not download and not item["preview"] and not as_pdf):
             self.json({"error": "Open the original pack to access this file."}, 404)
             return
-        if item.get("cover") and not download:
-            data = library.cover(asset_id)
+        if item.get("cover") and not download and not as_pdf:
+            page = query.get("page", ["1"])[0]
+            data = library.cover(asset_id, int(page) if re.fullmatch(r"[0-9]{1,4}", page) else 1)
             self.response(200, data, cover_type(data))
             return
         size = item["size"]
@@ -164,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-        mime = MIME.get(item["ext"]) or mimetypes.guess_type(item["name"])[0]
+        mime = "application/pdf" if as_pdf else MIME.get(item["ext"]) or mimetypes.guess_type(item["name"])[0]
         disposition = "attachment" if download else "inline"
         with library.open(asset_id) as source:
             if first:

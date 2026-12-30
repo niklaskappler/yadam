@@ -15,12 +15,12 @@ from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
 from .archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
-from .designs import describe_design, read_archived_cover, read_cover, without_cover
+from .designs import describe_design, read_pages, undescribed_design, unpacked
 from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
 from .files import free_path, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
-from .formats import GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
+from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 
@@ -222,9 +222,9 @@ class Library:
             if undescribed(root):
                 with original.open("rb") as stream:
                     describe_preset(root, stream)
-            if without_cover(root):
+            if undescribed_design(root):
                 with original.open("rb") as stream:
-                    describe_design(root, read_cover(root["ext"], stream))
+                    describe_design(root, stream)
             if root["ext"] == "webloc" and length <= 64 * 1024 and not url:
                 with suppress(ValueError, OSError, TypeError, AttributeError, OverflowError):
                     link = plistlib.loads(original.read_bytes())
@@ -299,33 +299,41 @@ class Library:
     def describe_designs(self, members, archive):
         entries = archive.infolist()
         for item in members:
-            if not without_cover(item):
+            if not undescribed_design(item):
                 continue
-            describe_design(item, b"")
+            describe_design(item, None)
             if not item.get("locked") and item["size"] <= MAX_DESIGN:
                 with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
                     with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
-                        describe_design(item, read_archived_cover(item["ext"], stream))
+                        with unpacked(stream) as copy:
+                            describe_design(item, copy)
 
-    def cover(self, asset_id):
-        """The picture inside a design file. It is kept, because large archives take a while to unpack."""
+    def cover(self, asset_id, page=1):
+        """A picture inside a design file. All of them are kept, because large files take a while to read."""
         key, _, item = self.get(asset_id)
-        saved = self.directory(key) / "covers" / (asset_id.partition("~")[2] or "root")
+        folder = self.directory(key) / "covers"
+        name = asset_id.partition("~")[2] or "root"
+        saved = folder / (name if page == 1 else f"{name}-{page}")
         if saved.is_file():
             return saved.read_bytes()
         with self.open(asset_id) as stream:
-            data = (read_cover if key == asset_id else read_archived_cover)(item["ext"], stream)
-        if not data:
+            if key == asset_id:
+                pages = read_pages(item["ext"], stream)
+            else:
+                with unpacked(stream) as copy:
+                    pages = read_pages(item["ext"], copy)
+        if not 1 <= page <= len(pages):
             raise KeyError(asset_id)
         # A full or read-only disk is no reason to show nothing.
         with suppress(OSError):
-            write_bytes(saved, data)
-        return data
+            for number, data in enumerate(pages, 1):
+                write_bytes(folder / (name if number == 1 else f"{name}-{number}"), data)
+        return pages[page - 1]
 
     def prepare_contents(self, key, pack):
         """Describe presets and design files that were imported before Yadam read their contents."""
         items = pack["members"] or [pack["root"]]
-        if not any(undescribed(item) or without_cover(item) for item in items):
+        if not any(undescribed(item) or undescribed_design(item) for item in items):
             return
         items = [dict(item) for item in items]
         original = self.original(key, pack)
@@ -338,7 +346,7 @@ class Library:
                 if undescribed(items[0]):
                     describe_preset(items[0], stream)
                 else:
-                    describe_design(items[0], read_cover(items[0]["ext"], stream))
+                    describe_design(items[0], stream)
         with self.lock:
             self.save(key, {**self.packs[key], **({"members": items} if pack["members"] else {"root": items[0]})})
 
@@ -610,7 +618,7 @@ class Library:
         def param(name):
             return query.get(name, [""])[0]
         search = param("q").casefold().split()
-        group, source_id, folder, tag, usage = (param(name) for name in ("group", "source", "folder", "tag", "usage"))
+        group, source_id, folder, tag, usage, app = (param(name) for name in ("group", "source", "folder", "tag", "usage", "app"))
         try:
             page = max(1, int(param("page") or 1))
         except ValueError:
@@ -626,7 +634,7 @@ class Library:
         matching_families = {}
         preset_totals = {}
         matching_presets = {}
-        groups, sources, folders, tags, usages = {}, {}, {}, {}, {}
+        groups, sources, folders, tags, usages, apps = {}, {}, {}, {}, {}, {}
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
@@ -652,13 +660,18 @@ class Library:
                                  item.get("fontFamily", ""), item.get("fontStyle", ""), *own_tags]).casefold()
             if not all(word in haystack for word in search):
                 continue
-            if not group or (kind not in MAIN_GROUPS if group == "Files" else kind == group):
+            own_app = APP_OF.get(item["ext"], "")
+            if (not group or (kind not in MAIN_GROUPS if group == "Files" else kind == group)) and (not app or app == own_app):
                 usages.setdefault(result["usage"] or "none", set()).add(unit)
             if usage and (result["usage"] or "none") != usage:
                 continue
             # Each facet counts what choosing it would show, so it ignores its own current choice.
             groups.setdefault(kind, set()).add(unit)
             if group and (kind in MAIN_GROUPS if group == "Files" else kind != group):
+                continue
+            if own_app:
+                apps.setdefault(own_app, set()).add(unit)
+            if app and app != own_app:
                 continue
             sources.setdefault((source["name"], source["id"]), set()).add(unit)
             for path in ([place] if family else parents(place)):
@@ -709,6 +722,7 @@ class Library:
                 "folders": [{"path": path, "count": len(units)}
                             for path, units in sorted(folders.items(), key=lambda entry: [natural(part) for part in entry[0].split("/")]) if path],
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
+                "apps": {name: len(units) for name, units in sorted(apps.items())},
                 "usages": {name: len(units) for name, units in usages.items()},
                 "collection": collection and {"id": param("collection"), "name": collection["name"],
                                               "description": collection["description"], "count": len(refs)}}

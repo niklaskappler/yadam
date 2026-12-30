@@ -160,6 +160,6 @@ class LibraryTest(LibraryCase):
             self.library.add(io.BytesIO(b"short"), 100, "partial.jpg")
         self.scan_inbox()
         self.assertEqual(self.library.scan_state["added"], 1)
-        result = self.library.browse({"group": ["Adobe"]})
+        result = self.library.browse({"group": ["Design"]})
         self.assertEqual(result["matches"], 1)
         self.assertEqual(result["items"][0]["name"], "brochure.indd")

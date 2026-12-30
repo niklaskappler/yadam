@@ -9,8 +9,8 @@ FORMATS = {
     "Fonts": "ttf otf woff woff2 ttc otc dfont pfb pfa",
     "Images": "jpg jpeg png gif webp avif heic heif tiff tif bmp ico raw dng cr2 cr3 nef arw raf orf rw2 jxl",
     "Vectors": "svg eps",
-    "Adobe": "ai indd idml inx psd psb aep aepx aet prproj mogrt fla swf xfl ancp captivate cptx chproj ppj sesx aup audx 3d pdfx",
-    "Design": "fig jam deck xd sketch",
+    "Adobe": "aep aepx aet prproj mogrt fla swf xfl ancp captivate cptx chproj ppj sesx aup audx 3d pdfx",
+    "Design": "fig jam deck xd sketch ai ait indd indt idml inx psd psb",
     "Presets": "xmp lrtemplate dcp lrt presets cube look",
     "Video": "mp4 mov m4v webm mkv avi mpg mpeg mts m2ts wmv flv",
     "Audio": "mp3 wav aif aiff m4a aac flac ogg opus wma",
@@ -19,6 +19,15 @@ FORMATS = {
     "Templates": "html htm css js ts theme liquid",
     "Archives": "zip rar 7z tar gz bz2 xz",
 }
+APPS = {
+    "Figma": "fig jam deck",
+    "Illustrator": "ai ait",
+    "InDesign": "indd indt idml inx",
+    "Photoshop": "psd psb",
+    "Sketch": "sketch",
+    "XD": "xd",
+}
+APP_OF = {ext: app for app, extensions in APPS.items() for ext in extensions.split()}
 MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "Video", "Audio")
 GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}
 TYPES = {ext: group for group, extensions in FORMATS.items() for ext in extensions.split()}
@@ -47,7 +56,7 @@ def import_path(value):
 
 
 def regroup(item):
-    """Earlier versions filed XD files under Adobe, and links under Design."""
+    """Earlier versions filed XD, Illustrator, InDesign and Photoshop files under Adobe, and links under Design."""
     if TYPES.get(item["ext"]) in {"Design", "Links"}:
         item["group"] = TYPES[item["ext"]]
 

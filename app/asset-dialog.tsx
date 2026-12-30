@@ -38,9 +38,20 @@ function TextPreview({ item }: { item: AssetDetail }) {
   return <pre tabIndex={0}>{text}</pre>;
 }
 
+function Pages({ item, count }: { item: AssetDetail; count: number }) {
+  const [page, setPage] = useState(1);
+  return <>
+    <img key={page} src={`/api/preview/${item.id}?page=${page}`} alt={`${item.name}, page ${page}`} />
+    <div className="asset-pages" role="group" aria-label="Pages">{Array.from({ length: count }, (_, index) => index + 1).map((number) =>
+      <button key={number} type="button" aria-label={`Page ${number}`} aria-pressed={number === page} onClick={() => setPage(number)}>
+        <img src={`/api/preview/${item.id}?page=${number}`} alt="" loading="lazy" /></button>)}</div>
+  </>;
+}
+
 function Stage({ item }: { item: AssetDetail }) {
   const url = "/api/preview/" + item.id;
   if (item.locked) return <p>This file is encrypted. Open the original archive to use it.</p>;
+  if (item.pages) return <Pages key={item.id} item={item} count={item.pages} />;
   if (item.preview === "image") return <img key={item.id} src={url} alt={item.name} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <audio key={item.id} src={url} controls />;
@@ -82,6 +93,7 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
           <div className="button-row">
             {!item.locked && <a className="button solid" href={"/api/download/" + item.id}>Download</a>}
             {item.preview === "pdf" && <a className="button" href={"/api/preview/" + item.id} target="_blank" rel="noopener noreferrer">Open PDF</a>}
+            {item.pdf && <a className="button" href={`/api/preview/${item.id}?as=pdf`} target="_blank" rel="noopener noreferrer">Open as PDF</a>}
             {item.ext === "webloc" && current.source.url && <a className="button" href={current.source.url} target="_blank" rel="noopener noreferrer">Open link</a>}
           </div>
           <SourceFacts source={current.source} folder={current.folder} path={current.archivePath} collections={current.collections} onSaved={refresh} />
