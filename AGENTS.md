@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-Yadam is a self-hosted library for fonts, presets and other creative assets. A Next.js app (`app/`, plain JavaScript) talks to a Python service (`server/`, standard library only) that owns the library on disk.
+Yadam is a self-hosted library for fonts, presets and other creative assets. A Next.js app (`app/`, TypeScript) talks to a Python service (`server/`, standard library only) that owns the library on disk.
 
 Read `docs/architecture.md` before you change behavior, and `docs/development.md` for common changes.
 
@@ -10,6 +10,7 @@ Read `docs/architecture.md` before you change behavior, and `docs/development.md
 npm ci                 # install
 npm run test:server    # Python tests, under a second
 npm run test:app       # Node tests
+npm run typecheck      # types only, fast
 npm test               # both
 npm run build          # must pass before you finish
 YADAM_PORT=8799 YADAM_ARCHIVE=/tmp/yadam YADAM_INPUT=/tmp/yadam-input npm run dev
@@ -30,10 +31,12 @@ YADAM_PORT=8799 YADAM_ARCHIVE=/tmp/yadam YADAM_INPUT=/tmp/yadam-input npm run de
 - Records from earlier versions must still open. Treat new fields as optional.
 - Change `library.packs` only while holding `library.lock`. The lock is not reentrant.
 - A detected license is a suggestion. Never set usage rights automatically.
-- Every route in `app/api/` calls `refuse()` from `app/access.js`, because `proxy.js` skips API paths. The health check is the only exception.
+- Every route in `app/api/` calls `refuse()` from `app/access.ts`, because `proxy.ts` skips API paths. The health check is the only exception.
 
 ## Style
 
+- `app/types.ts` describes the API. When you change an answer of the server, change it there too. Do not use `any` or `@ts-ignore`.
+- Modules that tests import use the `.ts` extension in their own imports, because Node runs them directly. Avoid TypeScript syntax that needs compiling, such as `enum`.
 - Do not add dependencies without asking. The server has none.
 - Prefer a small function in the module that owns the subject. See the table in `docs/architecture.md`.
 - Comments explain why, not what.

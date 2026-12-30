@@ -9,9 +9,10 @@
     "dev": "node scripts/run-local.mjs dev",
     "build": "next build",
     "start": "node scripts/run-local.mjs start",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "npm run test:server && npm run test:app",
     "test:server": "python3 -m unittest discover -s tests",
-    "test:app": "node --test tests/*.test.mjs"
+    "test:app": "node --test tests/*.test.ts"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -19,6 +20,12 @@
     "react-dom": "19.2.6"
   },
   "engines": {
-    "node": ">=20.9"
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "~19.2",
+    "@types/react-dom": "~19.2",
+    "typescript": "^7.1.2"
   }
 }

@@ -84,16 +84,17 @@ Files are written under a temporary name and then renamed, so an interruption le
 
 ## The app
 
-Pages follow the Next.js App Router: `app/page.jsx` is the home page, `app/browse/` lists assets, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, and `app/duplicates/` cleans up copies.
+The app is written in TypeScript. Pages follow the Next.js App Router: `app/page.tsx` is the home page, `app/browse/` lists assets, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, and `app/duplicates/` cleans up copies.
 
 | File | Job |
 |---|---|
-| `browser.jsx` | The browse view. All filters are in the address. |
-| `workspace-state.jsx` | Shared state, such as the selection and the preview photo |
-| `api.js` | Requests to the API |
-| `access.js`, `../proxy.js` | Password, allowed host names and protection from other websites |
-| `xmp-settings.js`, `lrtemplate.js` | Read presets. Older templates are converted to XMP. |
-| `preset-render.js` | Applies settings to a photo. It is an approximation in sRGB. |
+| `browser.tsx` | The browse view. All filters are in the address. |
+| `workspace-state.tsx` | Shared state, such as the selection and the preview photo |
+| `types.ts` | What the archive service answers. A test compares it with real responses. |
+| `api.ts` | Requests to the API, and labels |
+| `access.ts`, `../proxy.ts` | Password, allowed host names and protection from other websites |
+| `xmp-settings.ts`, `lrtemplate.ts` | Read presets. Older templates are converted to XMP. |
+| `preset-render.ts` | Applies settings to a photo. It is an approximation in sRGB. |
 
 ## HTTP API
 

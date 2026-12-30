@@ -9,3 +9,5 @@ __pycache__/
 /.playwright-mcp/
 .DS_Store
 .idea/
+next-env.d.ts
+*.tsbuildinfo
