@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
-import { countLabel, displayName, filesUrl, isPreset, mainGroups, sizeLabel } from "./api";
+import { countLabel, dateLabel, displayName, filesUrl, isPreset, mainGroups, selectionRef, sizeLabel } from "./api";
 import { AssetDialog } from "./asset-dialog";
 import { Facet } from "./browser";
 import { SelectButton, SelectionBar } from "./collections";
@@ -17,7 +17,6 @@ import { useWorkspace } from "./workspace-state";
 const sorts = { name: "Name", type: "Type", size: "Size", added: "Added" };
 const pageOf = (item: ListedFile) => item.fontKey ? "/fonts/" + encodeURIComponent(item.fontKey) + "?style=" + encodeURIComponent(item.id)
   : isPreset(item) ? "/presets/" + encodeURIComponent(item.id) : "";
-const dateLabel = (added: string) => added && new Date(added).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
 
 export function FileBrowser() {
   const query = useSearchParams().toString();
@@ -38,7 +37,8 @@ function Files({ query }: { query: string }) {
     return files[files.findIndex(({ id }) => id === current?.id) + step] ?? current;
   }), [data]);
 
-  if (!data) return <main className="page"><p role="status">{error || "Loading…"}</p></main>;
+  if (!data) return <main className="page no-results"><p role="status">{error ? "This folder is empty or no longer exists." : "Loading…"}</p>
+    {error && <Link className="button" href="/files">Show all files</Link>}</main>;
   const parts = data.path ? data.path.split("/") : [];
   const trail = [{ name: "Files", href: link({ source: "", path: "", q: "" }) },
     ...(data.source ? [{ name: data.source.name, href: link({ path: "", q: "" }) }] : []),
@@ -77,7 +77,7 @@ function Files({ query }: { query: string }) {
       {data.page < data.pages && <p ref={sentinel} className="loading-more">Loading more…</p>}
     </div>
     {opened && <AssetDialog item={opened} onClose={() => setOpened(null)} onMove={move} />}
-    <SelectionBar onChanged={refresh} />
+    <SelectionBar shown={data.items.map(selectionRef)} onChanged={refresh} />
   </main>;
 }
 

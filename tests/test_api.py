@@ -42,6 +42,18 @@ class ApiTest(LibraryCase):
         self.assertEqual(response[0], status, response[2])
         return json.loads(response[2])
 
+    def test_a_selection_can_be_changed_moved_to_the_trash_and_deleted(self):
+        key = self.upload("a.svg", b"one")["id"]
+        self.json("POST", "/api/selection/change", {"items": [key], "addTags": ["Logo"]})
+        self.assertEqual(self.json("POST", "/api/selection", {"items": [key]})["tags"], {"Logo": 1})
+        self.json("POST", "/api/selection", {"items": ["missing"]}, 404)
+        self.json("POST", "/api/trash", {"items": [key]})
+        self.json("GET", "/api/assets/" + key, status=404)
+        self.assertEqual(self.request("GET", "/preview/" + key)[2], b"one")
+        self.assertEqual(self.json("DELETE", "/api/trash/" + "0" * 64)["deleted"], 0)
+        self.assertEqual(self.json("DELETE", "/api/trash/" + key)["deleted"], 1)
+        self.assertEqual(self.json("GET", "/api/trash"), [])
+
     def test_design_files_answer_with_the_picture_inside(self):
         picture = b"\x89PNG\r\n\x1a\nexample"
         key, data = self.add_zip("App.fig", {"canvas.fig": "fig-kiwi", "thumbnail.png": picture})

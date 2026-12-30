@@ -163,7 +163,7 @@ dialog::backdrop { background: rgb(19 20 22 / 50%); }
 .form { display: grid; gap: 16px; }
 .form label, .form fieldset { display: grid; gap: 6px; }
 .form legend { margin-bottom: 6px; }
-.form input:not([type=radio]), .form textarea { width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--canvas); }
+.form input:not([type=radio], [type=checkbox]), .form textarea { width: 100%; min-height: 44px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--canvas); }
 .split .form input, .inline-form input { background: var(--surface); }
 .form textarea { resize: vertical; }
 .form ::placeholder { color: var(--muted); opacity: 1; }

@@ -1,6 +1,6 @@
 """The library: imports files, keeps their records, extracts copies and answers what is in it."""
 
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
@@ -22,7 +22,9 @@ from .files import free_path, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
+from .selection import refs_of
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
+from .trash import Trash, is_hidden
 
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
@@ -52,6 +54,7 @@ class Library:
         self.extract_lock = Lock()
         self.packs = {}
         self.duplicates = Duplicates(self)
+        self.trash = Trash(self)
         self.collections_file = archive / ".yadam" / "collections.json"
         self.collections = {}
         if self.collections_file.exists():
@@ -212,7 +215,7 @@ class Library:
             if not keep and root["ext"] not in READABLE:
                 with self.lock:
                     known = self.packs.get(key)
-                if known and not needs_context(root) and self.original(key, known).is_file():
+                if known and not known.get("trashed") and not needs_context(root) and self.original(key, known).is_file():
                     return key, False
                 if not known and (twin := self.duplicates.twin(root, checksum, path)):
                     return twin, False
@@ -248,18 +251,22 @@ class Library:
                 prior = self.packs.get(key)
                 if prior is None and not pack["members"] and "/" in path:
                     # Files added to an existing folder source share its name, rights and notes.
-                    sibling = next((other for other in self.packs.values() if not other["members"]
+                    sibling = next((other for other in self.packs.values() if not other["members"] and not other.get("trashed")
                                     and other["origins"][0].startswith(path.split("/")[0] + "/")), {})
                     pack.update({field: sibling[field] for field in ("name", "rights", "usedIn", "documents", "notes", "tags")
                                  if field in sibling}, source=url or sibling.get("source", ""))
                 updated = self.store_original(original, path, key, prior or pack)
+                # Adding a file again takes it out of the trash.
+                restored = bool(updated.get("trashed"))
+                if restored:
+                    updated = {field: value for field, value in updated.items() if field != "trashed"}
                 if copy.is_file() and not (self.directory(key) / "contents.zip").exists():
                     self.directory(key).mkdir(parents=True, exist_ok=True)
                     copy.replace(self.directory(key) / "contents.zip")
                 if updated is not prior:
                     self.save(key, updated)
         self.extract(key)
-        return key, prior is None
+        return key, prior is None or restored
 
     def read_members(self, pack, archive):
         key, name = pack["root"]["id"], pack["root"]["name"]
@@ -389,8 +396,8 @@ class Library:
                 shared = {path for other, value in self.packs.items() if other != key
                           for path in value.get("extracted", {}).values()}
             wanted = [item for item in pack["members"]
-                      if item["group"] in EXTRACTED and item["size"] and not item.get("locked")]
-            if not wanted:
+                      if item["group"] in EXTRACTED and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])]
+            if not wanted and not pack.get("extracted"):
                 return
             folders = tidy_folders(pack["members"])
             before = pack.get("extracted", {})
@@ -399,8 +406,8 @@ class Library:
             if missing > shutil.disk_usage(self.archive).free:
                 raise OSError("There is not enough free space to extract this pack.")
             base = self.archive / "Assets"
-            with self.contents(key, pack) as archive:
-                entries = archive.infolist()
+            with (self.contents(key, pack) if wanted else nullcontext()) as archive:
+                entries = archive.infolist() if archive else []
                 for item in wanted:
                     if item["group"] == "Fonts":
                         place = [safe_part(item["fontFamily"])]
@@ -498,6 +505,8 @@ class Library:
         sources = {}
         grouped = {}
         for key, pack in packs:
+            if pack.get("trashed"):
+                continue
             origin = PurePosixPath(pack["origins"][0])
             if pack["members"]:
                 source_id, name = key, pack.get("name") or pack["root"]["name"]
@@ -517,6 +526,8 @@ class Library:
             folders = tidy_folders([item for _, _, item in rows])
             group_flat_presets([item for _, _, item in rows if item["group"] == "Presets"], folders)
             for key, pack, item in rows:
+                if is_hidden(pack, item["id"]):
+                    continue
                 folder = item["fontFamily"] if item["group"] == "Fonts" else folders[item["id"]]
                 result.append((sources[source_id], key, pack, item, folder))
         return sources, result
@@ -578,7 +589,7 @@ class Library:
         with self.lock:
             packs = list(self.packs.values())
         variants = [item for pack in packs for item in (pack["root"], *pack["members"])
-                    if item.get("fontFamily") and family_key(item["fontFamily"]) == key]
+                    if item.get("fontFamily") and family_key(item["fontFamily"]) == key and not is_hidden(pack, item["id"])]
         if not variants:
             raise KeyError(key)
         described = describe_family(key, variants, variants)
@@ -590,7 +601,9 @@ class Library:
         tags = {}
         counts = {source_id: {} for source_id in sources}
         packs = {}
+        refs = set()
         for source, _, pack, item, _ in rows:
+            refs |= refs_of(source, item)
             kind = item["group"]
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
             unit = family or item["id"]
@@ -601,9 +614,10 @@ class Library:
                 tags.setdefault(tag, set()).add(unit)
         with self.lock:
             collections = [{"id": key, "name": value["name"], "description": value["description"],
-                            "count": len(value["items"])} for key, value in self.collections.items()]
+                            "count": len(refs & set(value["items"]))} for key, value in self.collections.items()]
         return {
             "files": len(rows),
+            "trash": self.trash.count(),
             "groups": {kind: len(units) for kind, units in groups.items()},
             "tags": {tag: len(units) for tag, units in sorted(tags.items())},
             "sources": sorted(({
@@ -644,7 +658,8 @@ class Library:
         if param("collection"):
             with self.lock:
                 collection = self.collections[param("collection")]
-        refs = set(collection["items"]) if collection else set()
+        # Assets in the trash keep their place in a collection, but do not count.
+        refs = set(collection["items"]) & set().union(*(refs_of(row[0], row[3]) for row in rows)) if collection else set()
         matches = []
         families = {}
         matching_families = {}

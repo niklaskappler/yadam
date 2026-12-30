@@ -10,6 +10,7 @@ import re
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zipfile import BadZipFile
 
+from . import selection
 from .archives import CHUNK
 from .designs import cover_type
 from .fields import as_url, text
@@ -79,6 +80,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.json({"ok": True}) if (library.archive / ".yadam").is_dir() else self.json({"ok": False}, 503)
                 elif path == "/api/duplicates":
                     self.json(library.duplicates.report())
+                elif path == "/api/trash":
+                    self.json(library.trash.report())
                 elif path == "/api/inbox":
                     self.json({**library.scan_state, "path": str(library.inbox)})
                 elif path.startswith(("/preview/", "/download/")):
@@ -91,6 +94,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.scan_state, 202)
             elif self.command == "POST" and path == "/api/duplicates":
                 self.json(library.duplicates.resolve(text(self.fields(), "source")))
+            elif self.command == "POST" and path == "/api/selection":
+                self.json(selection.describe(library, self.fields()))
+            elif self.command == "POST" and path == "/api/selection/change":
+                self.json(selection.change(library, self.fields()))
+            elif self.command == "POST" and path == "/api/trash":
+                self.json(library.trash.move(self.fields()))
+            elif self.command == "POST" and path == "/api/trash/restore":
+                self.json(library.trash.restore(self.fields()))
+            elif self.command == "DELETE" and path == "/api/trash":
+                self.json(library.trash.empty())
+            elif self.command == "DELETE" and path.startswith("/api/trash/"):
+                self.json(library.trash.empty(path.rsplit("/", 1)[1]))
             elif self.command == "PUT" and path == "/api/upload":
                 length = int(self.headers.get("Content-Length", "-1"))
                 relative = query.get("path", [""])[0]
@@ -135,7 +150,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def fields(self):
         length = int(self.headers.get("Content-Length", "0"))
-        if not 0 < length <= 64 * 1024:
+        # A selection can name thousands of assets.
+        if not 0 < length <= 4 * CHUNK:
             raise ValueError("Invalid metadata size.")
         value = json.loads(self.rfile.read(length))
         if not isinstance(value, dict):

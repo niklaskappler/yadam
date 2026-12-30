@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, startTransition, useCallback, useEffect, useState } from "react";
-import { browseUrl, contentsLabel, foundLabel, formFields, isPreset, mainGroups, messageOf, otherCount, post, request, sizeLabel, sourcePath, usages } from "./api";
+import { browseUrl, contentsLabel, formFields, foundLabel, isPreset, mainGroups, messageOf, otherCount, post, request, selectionRef, sizeLabel, sourcePath, usages } from "./api";
 import { AssetDialog } from "./asset-dialog";
 import { SelectButton, SelectionBar } from "./collections";
 import { PackCard, packUrl } from "./preset-pack";
@@ -79,7 +79,7 @@ function Results({ query }: { query: string }) {
       {data.page < data.pages && <p ref={sentinel} className="loading-more">Loading more…</p>}
     </div>
     {opened && <AssetDialog item={opened} onClose={() => setOpened(null)} onMove={move} />}
-    <SelectionBar collection={filters.collection} onChanged={refresh} />
+    <SelectionBar collection={filters.collection} shown={data.items.map(selectionRef)} onChanged={refresh} />
   </main>;
 }
 
@@ -145,7 +145,10 @@ function Heading({ filters, data, onSaved }: { filters: Filters; data: Browse; o
 }
 
 function SourceHeading({ source, count, whole, onSaved }: { source: Source | null; count: string; whole: boolean; onSaved: () => void }) {
+  const { moveToTrash } = useWorkspace();
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
   if (!source) return <header className="title-row"><h1>&nbsp;</h1><p>{count}</p></header>;
   const parts = source.name.split("/");
   const isPack = whole && Boolean(source.groups.Presets) && (source.original || source.id.startsWith("folder:"));
@@ -163,6 +166,9 @@ function SourceHeading({ source, count, whole, onSaved }: { source: Source | nul
       {source.url && <div><dt>Downloaded from</dt><dd><a href={source.url} target="_blank" rel="noopener noreferrer">{source.url.replace(/^https?:\/\/(www\.)?/, "")}</a></dd></div>}
       {source.usedIn.length > 0 && <div><dt>Used in</dt><dd><UsedIn entries={source.usedIn} /></dd></div>}
     </dl>
+    {whole && <div className="button-row"><button type="button" className="button" onClick={async () => {
+      try { if ((await moveToTrash(["source:" + source.id])).items.length) router.push("/"); } catch (failure) { setError(messageOf(failure)); }
+    }}>Move source to trash</button><p role="status">{error}</p></div>}
     {editing && <SourceDialog source={source} onClose={() => setEditing(false)} onSaved={onSaved} />}
   </header>;
 }

@@ -29,6 +29,15 @@ Assets/                                    extracted copies, ready to use
 
 Yadam always previews and downloads from the original. The extracted copies are for other apps, such as Lightroom. Renaming a source rebuilds its folders, so keep your own edits outside `Assets/`. Documents stay in the archive. Archives from earlier versions are extracted on the first start.
 
+## Delete
+
+**Move to trash** is in the selection bar, in a file's preview and, for everything in it, on the page of a source. You can undo it right away, or later under **Trash** on the home page.
+
+- Loose files and whole archives stay on disk until you delete them in the trash. Yadam never empties the trash by itself.
+- A file inside an archive is only hidden, because originals never change. To free its space, move the whole archive to the trash.
+- A document that is linked as proof of rights stays until you unlink it.
+- Adding a file again takes it out of the trash.
+
 ## Rights
 
 Open **Review rights** on a source to record its usage, license, rights holder, expiry date, license link and where you used it. Attach receipts or license files as proof. Yadam points out known licenses it finds in the bundled documents, but a source stays **Not reviewed** until you decide. Filter any type by its rights status.
@@ -45,5 +54,5 @@ Open **Review rights** on a source to record its usage, license, rights holder, 
 - **Figma** saves only a small one, about 400 pixels in size. For a closer look, export the design as PDF or PNG and add that too.
 - **Images, vectors and video** appear as a visual grid. Audio plays in the list. Text and license files open in place.
 - **Zoom:** open an image or design preview and click it to see it at actual size. Drag to move around, and click again to fit it. You can also pinch, scroll while holding Command or Ctrl, or press `+`, `-` and `0`.
-- Select assets with **+**, then add them to a collection.
+- Select assets with **+**, then add them to a collection, tag them, set their rights or move them to the trash. Rights belong to a source, so setting them changes every file of that source.
 - RAR and 7z archives work like ZIPs. Reading them needs `bsdtar`, which is part of macOS. Archives inside other archives, encrypted files and other proprietary formats are listed without a preview.

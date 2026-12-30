@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { browseUrl, contentsLabel, mainGroups } from "./api";
+import { browseUrl, contentsLabel, countLabel, mainGroups } from "./api";
 import { CollectionDialog } from "./collections";
 import { DuplicatesNote } from "./duplicate-list";
 import { RightsLabel } from "./rights";
@@ -42,6 +42,8 @@ export default function Home() {
       </div>
     </section>}
     <DuplicatesNote />
+    {overview.trash > 0 && <section className="home-section" aria-labelledby="trash"><h2 id="trash">Trash</h2>
+      <ul className="table"><li><Link href="/trash"><strong>{countLabel("Entries", overview.trash)}</strong><span>Restore or delete</span></Link></li></ul></section>}
     {creating && <CollectionDialog refs={[]} onClose={() => setCreating(false)} />}
   </main>;
 }

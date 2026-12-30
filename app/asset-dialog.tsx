@@ -63,7 +63,7 @@ function Stage({ item }: { item: AssetDetail }) {
 }
 
 export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose: () => void; onMove: (step: number) => void }) {
-  const { revision, refresh } = useWorkspace();
+  const { revision, refresh, moveToTrash } = useWorkspace();
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -96,6 +96,9 @@ export function AssetDialog({ item, onClose, onMove }: { item: FileItem; onClose
             {item.preview === "pdf" && <a className="button" href={"/api/preview/" + item.id} target="_blank" rel="noopener noreferrer">Open PDF</a>}
             {item.pdf && <a className="button" href={`/api/preview/${item.id}?as=pdf`} target="_blank" rel="noopener noreferrer">Open as PDF</a>}
             {item.ext === "webloc" && current.source.url && <a className="button" href={current.source.url} target="_blank" rel="noopener noreferrer">Open link</a>}
+            <button type="button" className="button" onClick={async () => {
+              try { if ((await moveToTrash([item.id])).items.length) onClose(); } catch (failure) { setError(messageOf(failure)); }
+            }}>Move to trash</button>
           </div>
           <SourceFacts source={current.source} folder={current.folder} path={current.archivePath} collections={current.collections} onSaved={refresh} />
           <TagEditor key={current.id} item={current} onSaved={refresh} />

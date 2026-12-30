@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { browseUrl, formFields, messageOf, post, request, type Selectable, selectionRef } from "./api";
+import { RightsDialog, TagsDialog } from "./bulk-edit";
 import { Dialog } from "./dialog";
 import { useWorkspace } from "./workspace-state";
 
@@ -46,16 +47,21 @@ export function CollectionDialog({ refs, onClose, onDone }: { refs: string[]; on
   </Dialog>;
 }
 
-export function SelectionBar({ collection, onChanged }: { collection?: string; onChanged?: () => void }) {
-  const { selected, clearSelected, refresh } = useWorkspace();
-  const [adding, setAdding] = useState(false);
+export function SelectionBar({ collection, shown = [], onChanged }: { collection?: string; shown?: string[]; onChanged?: () => void }) {
+  const { selected, select, clearSelected, moveToTrash, refresh } = useWorkspace();
+  const [open, setOpen] = useState("");
   const [message, setMessage] = useState("");
   if (!selected.size) return null;
   const refs = [...selected];
+  const close = () => setOpen("");
+  const changed = () => { close(); clearSelected(); refresh(); onChanged?.(); };
   return <>
     <div className="selection-bar" role="region" aria-label="Selection">
       <span>{message || `${selected.size} selected`}</span>
-      <button type="button" onClick={() => setAdding(true)}>Add to collection</button>
+      {shown.some((ref) => !selected.has(ref)) && <button type="button" onClick={() => select(shown)}>Select all shown</button>}
+      <button type="button" onClick={() => setOpen("collection")}>Add to collection</button>
+      <button type="button" onClick={() => setOpen("tags")}>Tag</button>
+      <button type="button" onClick={() => setOpen("rights")}>Set rights</button>
       {collection && <button type="button" onClick={async () => {
         try {
           await request("collections/" + collection, post({ remove: refs }));
@@ -64,8 +70,13 @@ export function SelectionBar({ collection, onChanged }: { collection?: string; o
           onChanged?.();
         } catch (error) { setMessage(messageOf(error)); }
       }}>Remove from collection</button>}
+      <button type="button" onClick={async () => {
+        try { await moveToTrash(refs); } catch (error) { setMessage(messageOf(error)); }
+      }}>Move to trash</button>
       <button type="button" onClick={clearSelected}>Clear</button>
     </div>
-    {adding && <CollectionDialog refs={refs} onClose={() => setAdding(false)} onDone={clearSelected} />}
+    {open === "collection" && <CollectionDialog refs={refs} onClose={close} onDone={clearSelected} />}
+    {open === "tags" && <TagsDialog refs={refs} onClose={close} onDone={changed} />}
+    {open === "rights" && <RightsDialog refs={refs} onClose={close} onDone={changed} />}
   </>;
 }

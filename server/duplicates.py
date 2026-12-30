@@ -46,11 +46,19 @@ class Duplicates:
                     info = entries[int(item["id"].partition("~")[2])]
                     contents.setdefault((info.file_size, info.CRC), []).append(item)
             self.contents[key] = contents
-        return self.contents[key]
+        hidden = pack.get("hidden", {})
+        if not hidden:
+            return self.contents[key]
+        return {content: left for content, items in self.contents[key].items() if (left := [item for item in items if item["id"] not in hidden])}
+
+    def forget(self, key):
+        self.contents.pop(key, None)
+        self.checksums.pop(key, None)
+        self.unpacked = {entry for entry in self.unpacked if entry[0] != key}
 
     def archives(self):
         with self.library.lock:
-            return [(key, pack) for key, pack in self.library.packs.items() if pack["members"]]
+            return [(key, pack) for key, pack in self.library.packs.items() if pack["members"] and not pack.get("trashed")]
 
     def same(self, key, item):
         with suppress(KeyError, *UNREADABLE), self.library.open(item["id"]) as stream:

@@ -167,12 +167,59 @@ export interface SourceSummary {
 }
 
 export interface Overview {
+  /** Entries in the trash. */
+  trash: number;
   /** Every single file. In groups, the styles of a font family count as one. */
   files: number;
   groups: Counts;
   tags: Record<string, number>;
   sources: SourceSummary[];
   collections: Collection[];
+}
+
+/** What a change to the selected assets would touch. */
+export interface Selection {
+  files: number;
+  /** Tags of the files themselves, without those of their source. */
+  tags: Record<string, number>;
+  /** Rights belong to a source, so changing them reaches all of its files. */
+  sources: { id: string; name: string; rights: Rights }[];
+}
+
+export interface Kept {
+  path: string;
+  reason: string;
+}
+
+export interface Trashed {
+  items: string[];
+  kept: Kept[];
+}
+
+export interface Restored {
+  restored: number;
+}
+
+export interface TrashItem {
+  id: string;
+  name: string;
+  ext: string;
+  group: Group;
+  size: number;
+  preview: Preview;
+  /** An ISO date. */
+  trashed: string;
+  files: number;
+  /** The name of the archive for a file that is only hidden, or empty. */
+  archive: string;
+  place: string;
+}
+
+export interface Emptied {
+  deleted: number;
+  /** Bytes. */
+  freed: number;
+  kept: Kept[];
 }
 
 export interface DocumentLink {
@@ -253,5 +300,5 @@ export interface DuplicateGroup {
 
 export interface Resolved {
   removed: number;
-  kept: { path: string; reason: string }[];
+  kept: Kept[];
 }

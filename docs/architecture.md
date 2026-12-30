@@ -74,6 +74,8 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `__main__.py` | Command line and start |
 | `api.py` | HTTP routes, errors, downloads and range requests |
 | `library.py` | The library: import, extract, search, edit, collections |
+| `selection.py` | Changes to many assets at once: tags and rights |
+| `trash.py` | Moves to the trash, restores, and deletes for good on request |
 | `duplicates.py` | Finds loose copies of archived files and removes them on request |
 | `archives.py` | Checksums, and RAR and 7z through `bsdtar` |
 | `fonts.py` | Font names, tags and families |
@@ -87,7 +89,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 
 ## The app
 
-The app is written in TypeScript. Pages follow the Next.js App Router: `app/page.tsx` is the home page, `app/browse/` lists assets by type, `app/files/` shows them in their folders, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, and `app/duplicates/` cleans up copies.
+The app is written in TypeScript. Pages follow the Next.js App Router: `app/page.tsx` is the home page, `app/browse/` lists assets by type, `app/files/` shows them in their folders, `app/fonts/[family]/` shows a font family, `app/presets/[asset]/` edits a preset, `app/duplicates/` cleans up copies, and `app/trash/` restores or deletes.
 
 | File | Job |
 |---|---|
@@ -95,6 +97,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | `file-browser.tsx` | The Files page, with every file in its original folder |
 | `paged.ts` | Lists that load page by page |
 | `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
+| `bulk-edit.tsx`, `trash-list.tsx` | Dialogs for a selection, and the trash |
 | `workspace-state.tsx` | Shared state, such as the selection and the preview photo |
 | `types.ts` | What the archive service answers. A test compares it with real responses. |
 | `api.ts` | Requests to the API, and labels |
@@ -116,6 +119,9 @@ The API is made for the app and can change between versions. Paths are the same 
 | `PUT /api/upload?path=<path>` | Import a file. `&keep` also stores a duplicate. |
 | `POST /api/links` | Store a web link |
 | `GET`, `POST /api/inbox` | Status of the folder import, start it |
+| `POST /api/selection`, `/api/selection/change` | What a selection contains, and new tags and rights for it |
+| `GET`, `POST`, `DELETE /api/trash` | What is in the trash, move a selection there, delete it for good |
+| `POST /api/trash/restore` | Take entries out of the trash |
 | `GET`, `POST /api/duplicates` | Loose copies of archived files, remove them for one source |
 | `POST /api/collections`, `POST`, `DELETE /api/collections/<id>` | Create, change and delete collections |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |

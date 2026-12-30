@@ -31,7 +31,13 @@ export function usePaged<List extends Page>(address: string) {
       if (visited.size > 20) visited.delete([...visited.keys()][0]);
       setData(next);
       setError("");
-    }).catch((failure) => { if (active) setError(failure.message); }).finally(() => { if (active) loading.current = false; });
+    }).catch((failure) => {
+      if (!active) return;
+      // The list may be gone, for example when everything in it was moved to the trash.
+      visited.delete(address);
+      setData(null);
+      setError(failure.message);
+    }).finally(() => { if (active) loading.current = false; });
     return () => { active = false; };
   }, [address, revision]);
 

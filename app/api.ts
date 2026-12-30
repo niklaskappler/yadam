@@ -47,7 +47,7 @@ export function sizeLabel(size: number) {
 }
 
 const units: Partial<Record<string, [one: string, many: string]>> = { Fonts: ["family", "families"], Presets: ["preset", "presets"], Images: ["image", "images"],
-  Vectors: ["vector", "vectors"], Design: ["design file", "design files"], Video: ["video", "videos"], Audio: ["sound", "sounds"], Files: ["file", "files"], Other: ["other file", "other files"] };
+  Vectors: ["vector", "vectors"], Design: ["design file", "design files"], Video: ["video", "videos"], Audio: ["sound", "sounds"], Files: ["file", "files"], Entries: ["entry", "entries"], Other: ["other file", "other files"] };
 export function countLabel(group: string, count: number) {
   const [one, many] = units[group] ?? ["asset", "assets"];
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
@@ -81,5 +81,7 @@ export interface Selectable {
   set?: { id: string };
 }
 export const selectionRef = (item: Selectable) => item.family ? "family:" + item.family.key : item.set ? "set:" + item.set.id : item.id ?? "";
+
+export const dateLabel = (date: string) => date && new Date(date).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
 
 export const isExpired = (date?: string) => date !== undefined && date !== "" && date < new Date().toISOString().slice(0, 10);

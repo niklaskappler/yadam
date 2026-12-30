@@ -34,6 +34,7 @@ Yadam keeps every download as an untouched original, organizes what is inside, a
 - **Rights in one place.** Record licenses, receipts, expiry dates and where an asset was used.
 - **Duplicates found by content**, even when one copy is inside an archive.
 - **Every file in its folder.** Browse the original structure as a list or with previews.
+- **Trash and bulk editing.** Tag, license or remove many files at once, and undo it.
 - **Collections** group assets from any source.
 - **Design files** from Figma, XD, Sketch, InDesign and Illustrator show the preview saved inside them. Filter them by app.
 - **Images, vectors, video and audio** are in the same library, with previews.
