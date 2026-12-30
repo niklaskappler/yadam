@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { browseUrl, mainGroups, otherCount } from "./api";
+import { browseUrl, filesUrl, mainGroups } from "./api";
 import { ImportDialog } from "./import-dialog";
 import { useWorkspace } from "./workspace-state";
 
@@ -12,8 +12,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [importing, setImporting] = useState<{ transfer?: DataTransfer } | null>(null);
-  const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Presets" : params.get("group");
-  const groups = [...mainGroups, ...(otherCount(overview.groups) ? ["Files"] : [])];
+  const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Presets" : pathname === "/files" ? "Files" : params.get("group");
+  const groups = [...mainGroups, ...(overview.files ? ["Files"] : [])];
 
   useEffect(() => {
     // Files can be dropped anywhere. The import dialog has its own drop area once it is open.
@@ -39,10 +39,10 @@ export function Shell({ children }: { children: ReactNode }) {
     <header className="bar">
       <Link href="/" className="pill bar-home">Yadam</Link>
       <nav className="pill bar-nav" aria-label="Asset types">
-        {groups.map((group) => <Link key={group} href={browseUrl({ group })} aria-current={current === group ? "page" : undefined}>{group}</Link>)}
+        {groups.map((group) => <Link key={group} href={group === "Files" ? "/files" : browseUrl({ group })} aria-current={current === group ? "page" : undefined}>{group}</Link>)}
       </nav>
       <div className="bar-end">
-        <Search key={pathname === "/browse" ? "browse" : "other"} />
+        <Search key={["/browse", "/files"].includes(pathname) ? pathname : "other"} />
         <button type="button" className="pill bar-add" onClick={() => setImporting({})}>Add</button>
       </div>
     </header>
@@ -54,7 +54,8 @@ export function Shell({ children }: { children: ReactNode }) {
 function Search() {
   const params = useSearchParams();
   const router = useRouter();
-  const browsing = usePathname() === "/browse";
+  const pathname = usePathname();
+  const browsing = ["/browse", "/files"].includes(pathname);
   const input = useRef<HTMLInputElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const query = browsing ? params.get("q") ?? "" : "";
@@ -76,7 +77,7 @@ function Search() {
 
   function search(value: string) {
     clearTimeout(timer.current);
-    if (browsing) router.replace(browseUrl({ ...Object.fromEntries(params), q: value.trim() }), { scroll: false });
+    if (browsing) router.replace((pathname === "/files" ? filesUrl : browseUrl)({ ...Object.fromEntries(params), q: value.trim() }), { scroll: false });
     else if (value.trim()) router.push(browseUrl({ q: value.trim() }));
   }
 

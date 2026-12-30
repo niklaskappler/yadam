@@ -603,6 +603,7 @@ class Library:
             collections = [{"id": key, "name": value["name"], "description": value["description"],
                             "count": len(value["items"])} for key, value in self.collections.items()]
         return {
+            "files": len(rows),
             "groups": {kind: len(units) for kind, units in groups.items()},
             "tags": {tag: len(units) for tag, units in sorted(tags.items())},
             "sources": sorted(({
@@ -613,6 +614,21 @@ class Library:
             } for source in sources.values() if not source["single"]), key=lambda source: source["name"].casefold()),
             "collections": sorted(collections, key=lambda entry: entry["name"].casefold()),
         }
+
+    tags = staticmethod(item_tags)
+
+    def summary(self, source, pack, item, folder):
+        """An asset as lists show it."""
+        rights = pack.get("rights", {})
+        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover"}}
+        result.update(tags=item_tags(pack, item), folder=folder, source={field: source[field] for field in ("id", "name", "single")},
+                      usage=rights.get("usage", ""), expires=rights.get("expires", ""))
+        if item.get("fontDetails"):
+            details = item["fontDetails"]
+            result["credit"] = details.get("Designer") or details.get("Manufacturer") or ""
+        if item.get("fontFamily"):
+            result["fontKey"] = family_key(item["fontFamily"])
+        return result
 
     def browse(self, query):
         def param(name):
@@ -646,15 +662,9 @@ class Library:
             if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else ""}:
                 continue
             unit = family or item["id"]
-            own_tags = item_tags(pack, item)
-            result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover"}}
-            result.update(tags=own_tags, folder=place, source={field: source[field] for field in ("id", "name", "single")},
-                          usage=pack.get("rights", {}).get("usage", ""), expires=pack.get("rights", {}).get("expires", ""))
-            if item.get("fontDetails"):
-                details = item["fontDetails"]
-                result["credit"] = details.get("Designer") or details.get("Manufacturer") or ""
+            result = self.summary(source, pack, item, place)
+            own_tags = result["tags"]
             if family:
-                result["fontKey"] = family
                 families.setdefault(family, []).append(result)
             haystack = " ".join([source["name"], pack["root"]["name"], pack["source"], pack["notes"], item["path"], kind,
                                  item.get("fontFamily", ""), item.get("fontStyle", ""), *own_tags]).casefold()

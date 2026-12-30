@@ -50,8 +50,8 @@ input[type=range]::-moz-range-track { height: 2px; background: currentColor; }
 input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: currentColor; }
 .specimen-bar output, .dock output { min-width: 3ch; }
 .segments { display: flex; padding: 4px; border-radius: 16px; background: var(--field); }
-.segments button { min-height: 36px; padding: 0 14px; border-radius: 12px; }
-.segments button[aria-pressed=true] { background: var(--surface); }
+.segments :is(button, a) { min-height: 36px; padding: 0 14px; border-radius: 12px; }
+.segments :is(button[aria-pressed=true], a[aria-current]) { background: var(--surface); }
 
 .font-line { display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); }
 .font-line a { display: grid; gap: 2px; flex: 1; min-width: 0; padding: 14px 0 16px; text-decoration: none; }

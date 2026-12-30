@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { browseUrl, contentsLabel, mainGroups, otherCount } from "./api";
+import { browseUrl, contentsLabel, mainGroups } from "./api";
 import { CollectionDialog } from "./collections";
 import { DuplicatesNote } from "./duplicate-list";
 import { RightsLabel } from "./rights";
@@ -11,7 +11,7 @@ import { useWorkspace } from "./workspace-state";
 export default function Home() {
   const { overview } = useWorkspace();
   const [creating, setCreating] = useState(false);
-  const counts: [group: string, count: number][] = [...mainGroups.map((group): [string, number] => [group, overview.groups[group] ?? 0]), ["Files", otherCount(overview.groups)]];
+  const counts: [group: string, count: number][] = [...mainGroups.map((group): [string, number] => [group, overview.groups[group] ?? 0]), ["Files", overview.files]];
   const types = counts.filter(([, count]) => count > 0);
 
   return <main className="page home">
@@ -23,7 +23,7 @@ export default function Home() {
       <button type="button" className="button solid" onClick={() => window.dispatchEvent(new Event("yadam:add"))}>Add assets</button>
     </section>}
     <ul className="type-index">
-      {types.map(([group, count]) => <li key={group}><Link href={browseUrl({ group })}>
+      {types.map(([group, count]) => <li key={group}><Link href={group === "Files" ? "/files" : browseUrl({ group })}>
         <span>{group}</span><small>{count.toLocaleString("en")}</small></Link></li>)}
     </ul>
     {overview.sources.length > 0 && <section className="home-section" aria-labelledby="sources">

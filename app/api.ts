@@ -35,6 +35,10 @@ export function browseUrl(params: Record<string, string | undefined>) {
   return "/browse" + (query.size ? "?" + query : "");
 }
 
+export function filesUrl(params: Record<string, string | undefined>) {
+  return browseUrl(params).replace("/browse", "/files");
+}
+
 export function sizeLabel(size: number) {
   for (const [unit, scale] of [["GB", 1024 ** 3], ["MB", 1024 ** 2], ["KB", 1024]] as const) {
     if (size >= scale) return (size / scale).toFixed(1) + " " + unit;
@@ -43,7 +47,7 @@ export function sizeLabel(size: number) {
 }
 
 const units: Partial<Record<string, [one: string, many: string]>> = { Fonts: ["family", "families"], Presets: ["preset", "presets"], Images: ["image", "images"],
-  Vectors: ["vector", "vectors"], Design: ["design file", "design files"], Video: ["video", "videos"], Audio: ["sound", "sounds"], Files: ["file", "files"] };
+  Vectors: ["vector", "vectors"], Design: ["design file", "design files"], Video: ["video", "videos"], Audio: ["sound", "sounds"], Files: ["file", "files"], Other: ["other file", "other files"] };
 export function countLabel(group: string, count: number) {
   const [one, many] = units[group] ?? ["asset", "assets"];
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
@@ -57,7 +61,7 @@ export function foundLabel(group: string, { found, sets }: Pick<Browse, "found" 
 export function contentsLabel(groups: Counts) {
   const parts = mainGroups.filter((group) => groups[group]).map((group) => countLabel(group, groups[group] ?? 0));
   const files = otherCount(groups);
-  return [...parts, ...(files ? [countLabel("Files", files)] : [])].join(", ");
+  return [...parts, ...(files ? [countLabel(parts.length ? "Other" : "Files", files)] : [])].join(", ");
 }
 
 export const isMainGroup = (group: string): group is MainGroup => (mainGroups as string[]).includes(group);

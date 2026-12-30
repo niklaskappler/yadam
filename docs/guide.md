@@ -36,6 +36,7 @@ Open **Review rights** on a source to record its usage, license, rights holder, 
 ## Browse and preview
 
 - Every view has its own address, so back, forward and bookmarks work. Press `/` to search.
+- **Files** shows every file in its original folders, whatever its type. Switch between a list and previews, or choose **All files** to see everything below the open folder at once. Filter by type, sort, or search inside a folder.
 - **Fonts:** type directly on a specimen, or type once to preview all fonts. Switch between large specimens and a list. A family page shows every style and its characters.
 - **Presets:** a pack's cover shows up to six of its presets as strips of one photo. Search finds single presets inside packs, and a whole pack can be added to a collection. Inside a pack, each XMP is rendered on one shared photo. Hover to compare it with the original, or use your own photo. Open a preset to adjust it and export an edited copy. Older `.lrtemplate` presets work the same way and can be converted to XMP. Controls from before Lightroom 4 are translated approximately, and local adjustments are not converted. The rendering is an approximation in sRGB. Camera profiles, masks and unsupported settings stay in the XMP.
 - **Design files** show the preview their app saved inside. This works for Figma (`.fig`, `.jam`, `.deck`), Adobe XD, Sketch, InDesign and Illustrator. Photoshop files, and files without a saved preview, are listed by name. Filter by app at the side.
