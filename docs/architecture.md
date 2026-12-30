@@ -91,6 +91,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | File | Job |
 |---|---|
 | `browser.tsx` | The browse view. All filters are in the address. |
+| `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
 | `workspace-state.tsx` | Shared state, such as the selection and the preview photo |
 | `types.ts` | What the archive service answers. A test compares it with real responses. |
 | `api.ts` | Requests to the API, and labels |

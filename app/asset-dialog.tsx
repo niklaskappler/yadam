@@ -6,6 +6,7 @@ import { Dialog } from "./dialog";
 import { SourceFacts } from "./rights";
 import type { AssetDetail, FileItem } from "./types";
 import { useWorkspace } from "./workspace-state";
+import { ZoomImage } from "./zoom-image";
 
 const readable = new Set(["txt", "md", "csv", "html", "htm", "css", "js", "ts", "theme", "liquid", "json", "yml", "py", "sh", "cube", "lrtemplate", "webloc", ""]);
 
@@ -41,7 +42,7 @@ function TextPreview({ item }: { item: AssetDetail }) {
 function Pages({ item, count }: { item: AssetDetail; count: number }) {
   const [page, setPage] = useState(1);
   return <>
-    <img key={page} src={`/api/preview/${item.id}?page=${page}`} alt={`${item.name}, page ${page}`} />
+    <ZoomImage key={page} src={`/api/preview/${item.id}?page=${page}`} alt={`${item.name}, page ${page}`} enlarge={false} />
     <div className="asset-pages" role="group" aria-label="Pages">{Array.from({ length: count }, (_, index) => index + 1).map((number) =>
       <button key={number} type="button" aria-label={`Page ${number}`} aria-pressed={number === page} onClick={() => setPage(number)}>
         <img src={`/api/preview/${item.id}?page=${number}`} alt="" loading="lazy" /></button>)}</div>
@@ -52,11 +53,11 @@ function Stage({ item }: { item: AssetDetail }) {
   const url = "/api/preview/" + item.id;
   if (item.locked) return <p>This file is encrypted. Open the original archive to use it.</p>;
   if (item.pages) return <Pages key={item.id} item={item} count={item.pages} />;
-  if (item.preview === "image") return <img key={item.id} src={url} alt={item.name} />;
+  if (item.preview === "image") return <ZoomImage key={item.id} src={url} alt={item.name} enlarge={item.group !== "Design"} vector={item.ext === "svg"} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <audio key={item.id} src={url} controls />;
   if (readable.has(item.ext) && item.size < 512 * 1024) return <TextPreview item={item} />;
-  if (item.companion) return <img key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
+  if (item.companion) return <ZoomImage key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
   if (item.group === "Design") return <p>This file has no preview inside. Download it to open it in its app.</p>;
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
