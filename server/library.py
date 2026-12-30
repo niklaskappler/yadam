@@ -15,6 +15,7 @@ from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
 from .archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
+from .audio import describe_sound, read_art, undescribed_sound
 from .designs import describe_design, read_pages, undescribed_design, unpacked
 from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
@@ -30,6 +31,7 @@ from .presets import describe_preset, describe_set, group_flat_presets, natural,
 from .reminders import expiring, restrictions
 from .searches import Searches
 from .selection import refs_of
+from .sounds import CATEGORIES, FACETS, Sounds
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
 from .trash import Trash, is_hidden
 from .versions import Versions
@@ -76,6 +78,7 @@ class Library:
         self.versions = Versions(self)
         self.integrity = Integrity(self)
         self.pictures = Pictures(self)
+        self.sounds = Sounds(self)
         self.scan_state = {"running": False}
         manifests = [*archive.glob("[0-9a-f][0-9a-f]/*/metadata.json"),
                      *(archive / ".yadam").glob("[0-9a-f][0-9a-f]/*/metadata.json")]
@@ -225,6 +228,9 @@ class Library:
             if undescribed_photo(root):
                 with original.open("rb") as stream:
                     describe_photo(root, stream)
+            if undescribed_sound(root):
+                with original.open("rb") as stream:
+                    describe_sound(root, stream)
             if root["ext"] == "webloc" and length <= 64 * 1024 and not url:
                 with suppress(ValueError, OSError, TypeError, AttributeError, OverflowError):
                     link = plistlib.loads(original.read_bytes())
@@ -293,6 +299,7 @@ class Library:
         self.describe_presets(members, archive)
         self.describe_designs(members, archive)
         self.describe_photos(members, archive)
+        self.describe_sounds(members, archive)
         return identify({**pack, "members": members}, archive)
 
     def describe_presets(self, members, archive):
@@ -329,8 +336,19 @@ class Library:
                     with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
                         describe_photo(item, stream)
 
+    def describe_sounds(self, members, archive):
+        entries = archive.infolist()
+        for item in members:
+            if not undescribed_sound(item):
+                continue
+            describe_sound(item, None)
+            if not item.get("locked"):
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
+                    with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
+                        describe_sound(item, stream)
+
     def cover(self, asset_id, page=1):
-        """A picture inside a design file. All of them are kept, because large files take a while to read."""
+        """A picture inside a design file or a sound. All of them are kept, because large files take a while to read."""
         key, _, item = self.get(asset_id)
         folder = self.directory(key) / "covers"
         name = asset_id.partition("~")[2] or "root"
@@ -338,7 +356,9 @@ class Library:
         if saved.is_file():
             return saved.read_bytes()
         with self.open(asset_id) as stream:
-            if key == asset_id:
+            if item["group"] == "Audio":
+                pages = read_art(item["ext"], stream)
+            elif key == asset_id:
                 pages = read_pages(item["ext"], stream)
             else:
                 with unpacked(stream) as copy:
@@ -352,9 +372,9 @@ class Library:
         return pages[page - 1]
 
     def prepare_contents(self, key, pack):
-        """Describe presets, design files and photos that were imported before Yadam read their contents."""
+        """Describe presets, design files, photos and sounds that were imported before Yadam read their contents."""
         items = pack["members"] or [pack["root"]]
-        if not any(undescribed(item) or undescribed_design(item) or undescribed_photo(item) for item in items):
+        if not any(undescribed(item) or undescribed_design(item) or undescribed_photo(item) or undescribed_sound(item) for item in items):
             return
         items = [dict(item) for item in items]
         original = self.original(key, pack)
@@ -363,12 +383,15 @@ class Library:
                 self.describe_presets(items, archive)
                 self.describe_designs(items, archive)
                 self.describe_photos(items, archive)
+                self.describe_sounds(items, archive)
         else:
             with original.open("rb") as stream:
                 if undescribed(items[0]):
                     describe_preset(items[0], stream)
                 elif undescribed_design(items[0]):
                     describe_design(items[0], stream)
+                elif undescribed_sound(items[0]):
+                    describe_sound(items[0], stream)
                 else:
                     describe_photo(items[0], stream)
         with self.lock:
@@ -592,11 +615,12 @@ class Library:
         with self.lock:
             within = [{"id": entry_id, "name": entry["name"]} for entry_id, entry in self.collections.items()
                       if refs & set(entry["items"])]
-        return {**{field: value for field, value in item.items() if field != "cover"}, "source": self.source(source_id), "folder": folder, "collections": within,
+        return {**{field: value for field, value in item.items() if field not in {"cover", "sound"}}, "source": self.source(source_id), "folder": folder, "collections": within,
                 "tags": pack["edits"].get(asset_id, []) if key != asset_id else pack["tags"],
                 "archivePath": pack.get("extracted", {}).get(asset_id) or next(iter(pack.get("placements", {}).values()), ""),
                 "companion": companion,
                 "colors": self.pictures.colors(asset_id),
+                **({"sound": self.sounds.details(pack, item)} if item["group"] == "Audio" else {}),
                 "versions": [{**{field: by_id[version][1][field] for field in ("id", "name", "ext", "group", "size", "preview", "locked", "pdf", "pages") if field in by_id[version][1]},
                               "added": by_id[version][0].get("added", "")} for version in versions]}
 
@@ -655,9 +679,11 @@ class Library:
     def summary(self, source, pack, item, folder):
         """An asset as lists show it."""
         rights = pack.get("rights", {})
-        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover", "photo"}}
+        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover", "photo", "sound"}}
         result.update(tags=item_tags(pack, item), folder=folder, source={field: source[field] for field in ("id", "name", "single")},
                       usage=rights.get("usage", ""), expires=rights.get("expires", ""))
+        if item["group"] == "Audio":
+            result["sound"] = self.sounds.details(pack, item)
         if item.get("fontDetails"):
             details = item["fontDetails"]
             result["credit"] = details.get("Designer") or details.get("Manufacturer") or ""
@@ -693,6 +719,8 @@ class Library:
         preset_totals = {}
         matching_presets = {}
         groups, sources, folders, tags, usages, apps, cameras, years, colors = {}, {}, {}, {}, {}, {}, {}, {}, {}
+        chosen_sound = {facet: value for facet in FACETS if (value := param(facet))}
+        sounds = {facet: {} for facet in FACETS}
         rights = []
         versions = self.versions.find(rows)
         shown = {}
@@ -714,10 +742,12 @@ class Library:
             photo = item.get("photo", {})
             result = self.summary(source, pack, item, place)
             own_tags = result["tags"]
+            sound = result.get("sound")
             if family:
                 families.setdefault(family, []).append(result)
             haystack = " ".join([source["name"], pack["root"]["name"], pack["source"], pack["notes"], item["path"], kind,
-                                 item.get("fontFamily", ""), item.get("fontStyle", ""), photo.get("camera", ""), photo.get("lens", ""), *own_tags]).casefold()
+                                 item.get("fontFamily", ""), item.get("fontStyle", ""), photo.get("camera", ""), photo.get("lens", ""), *own_tags,
+                                 *([sound["title"], sound["artist"], sound["album"], *(name for category in CATEGORIES for name in sound[category])] if sound else [])]).casefold()
             if not all(word in haystack for word in search):
                 continue
             own_app = APP_OF.get(item["ext"], "")
@@ -739,6 +769,14 @@ class Library:
                 if value and chosen:
                     counts.setdefault(value, set()).add(unit)
             if (camera and camera != photo.get("camera")) or (year and year != taken):
+                continue
+            own_facets = self.sounds.facets(sound) if sound else {}
+            missed = [facet for facet, value in chosen_sound.items() if value not in own_facets.get(facet, [])]
+            for facet, names in own_facets.items():
+                if not set(missed) - {facet}:
+                    for name in names:
+                        sounds[facet].setdefault(name, set()).add(unit)
+            if missed:
                 continue
             own_colors = self.pictures.colors(item["id"])
             for name in own_colors:
@@ -802,6 +840,7 @@ class Library:
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
                 "apps": {name: len(units) for name, units in sorted(apps.items())},
                 "colors": {name: len(colors[name]) for name in COLORS if name in colors},
+                "sounds": {facet: {name: len(units[name]) for name in self.sounds.order(facet, units)} for facet, units in sounds.items()},
                 "similar": example and {"id": similar, "name": example["name"]},
                 "cameras": {name: len(units) for name, units in sorted(cameras.items(), key=lambda entry: entry[0].casefold())},
                 "years": {name: len(units) for name, units in sorted(years.items(), reverse=True)},
@@ -869,6 +908,7 @@ class Library:
             self.save(archive_key, {**target, **{field: pack[field] for field in ("rights", "source") if pack.get(field)}, "notes": notes,
                                     "usedIn": list(dict.fromkeys([*target.get("usedIn", []), *pack.get("usedIn", [])])),
                                     "documents": list(dict.fromkeys([*target.get("documents", []), *pack.get("documents", [])])),
+                                    **({"sounds": {**target.get("sounds", {}), member_id: pack["sounds"][key]}} if key in pack.get("sounds", {}) else {}),
                                     "edits": {**target["edits"], **({member_id: tags} if tags else {})}})
             self.replace_reference(key, member_id)
             (self.directory(key) / "metadata.json").unlink()

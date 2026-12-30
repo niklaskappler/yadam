@@ -96,6 +96,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif path == "/pictures":
                     # Only for the worker. The app does not pass these paths on.
                     self.json(library.pictures.next())
+                elif path == "/api/sounds":
+                    # An open window of the app measures them, because browsers can read every format they play.
+                    self.json(library.sounds.next())
                 elif path.startswith("/thumbnail/"):
                     self.thumbnail(path.rsplit("/", 1)[1], query)
                 elif path.startswith(("/preview/", "/download/")):
@@ -140,6 +143,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.trash.empty(path.rsplit("/", 1)[1]))
             elif self.command == "PUT" and path.startswith("/pictures/"):
                 library.pictures.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
+            elif self.command == "PUT" and path.startswith("/api/sounds/"):
+                library.sounds.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
+            elif self.command == "POST" and path.startswith("/api/sounds/"):
+                library.sounds.edit(path.rsplit("/", 1)[1], self.fields())
                 self.json({"saved": True})
             elif self.command == "PUT" and path == "/api/upload":
                 length = int(self.headers.get("Content-Length", "-1"))
@@ -200,7 +209,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def thumbnail(self, asset_id, query):
         """A small preview, or the original as long as there is none."""
-        self.server.library.get(asset_id)
+        _, _, item = self.server.library.get(asset_id)
+        if item["group"] == "Audio":
+            if not item.get("sound", {}).get("art"):
+                raise KeyError(asset_id)
+            data = self.server.library.cover(asset_id)
+            self.response(200, data, cover_type(data), "private, max-age=31536000, immutable")
+            return
         data = self.server.library.pictures.small(asset_id)
         if data is None:
             self.file(asset_id, False, query)

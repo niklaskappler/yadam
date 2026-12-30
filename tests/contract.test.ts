@@ -86,6 +86,11 @@ test("the archive service answers what app/types.ts describes", async (context) 
   const gif = await upload("dot.gif", "GIF89a\x05\0\x05\0");
   // The worker does this in the app.
   await fetch(address.replace("/api/", "/pictures/") + gif.id, { method: "PUT", body: JSON.stringify({ colors: { red: .6 }, layout: Buffer.alloc(192).toString("base64") }) });
+  const song = await upload("Jazz Piano 90bpm.mp3", "sound");
+  await upload("Dark Drums.wav", "not measured");
+  assert.deepEqual((await call("sounds") as string[]).length, 1);
+  await call("sounds/" + song.id, { method: "PUT", body: JSON.stringify({ duration: 12, loudness: null, bpm: 90, key: "A minor", peaks: Buffer.alloc(240).toString("base64") }) });
+  await post("sounds/" + song.id, { mood: ["Calm"] });
   const all = await call("assets") as Browse;
   const font = all.items.find((item) => item.family);
   assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
@@ -101,6 +106,8 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["AssetDetail", await call("assets/" + gif.id)],
     ["Browse", await call("assets?collection=favorites")],
     ["Browse", await call("assets?group=Images&color=red")],
+    ["AssetDetail", await call("assets/" + song.id)],
+    ["Browse", await call("assets?group=Audio&mood=Calm&length=10 to 60 seconds")],
     ["Browse", await call("assets?similar=" + gif.id)],
     ["AssetDetail", await call(`assets/${pack.id}~1`)],
     ["Source", await call("sources/" + pack.id)],

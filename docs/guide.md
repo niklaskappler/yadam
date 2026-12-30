@@ -86,8 +86,11 @@ A few rules keep the library in order:
 - **InDesign** files show each page that InDesign saved a preview of. That is often only the first two. For more, open **Preferences > File Handling** in InDesign, turn on **Always Save Preview Images with Documents**, choose all pages and save the file again.
 - **Illustrator** files usually contain a PDF. **Open as PDF** shows all artboards.
 - **Figma** saves only a small one, about 400 pixels in size. For a closer look, export the design as PDF or PNG and add that too.
-- **Images, vectors and video** appear as a visual grid. Audio plays in the list. Text and license files open in place.
+- **Images, vectors and video** appear as a visual grid. Text and license files open in place.
 - **Photo details:** Yadam reads size, camera, lens, settings, date and keywords from JPEG, PNG, WebP, TIFF and most raw files. Filter images by camera and year, search by camera or lens, and find keywords under **Tag**. The location is not read.
+- **Audio** plays in the list, on the page of a sound and in Files. It goes on while you look at other pages: a small player appears at the bottom when the sound is not on the screen. Click the waveform to jump, and press the space bar to pause. After a song, the next one in the list follows. Browsers cannot play AIFF and WMA files.
+- **Details of sounds:** Yadam reads title, artist, album, cover, tempo and key from the file or its name. While it is open in a browser on a computer, it also measures length, loudness, tempo and key. Measured values are marked with ≈ and are estimates. Correct them with **Edit details**.
+- **Genre, mood, instrument and theme** are suggested from names, folders and notes in the file, and work as filters. Yadam does not listen for them. Change them with **Edit details**, or for many sounds at once: select them and choose **Categorize**.
 - **Colors and similar pictures:** filter images, vectors and design files by **Color**. In a preview, **Show similar pictures** finds others with similar colors in similar places. It compares how pictures look, not what they show.
 - **Small previews** are made in the background after an import, so large photos load quickly. Until then you see the original.
 - **Favorites:** mark an asset with ☆, or several with **Favorite** in the selection bar. They are a collection on the home page.

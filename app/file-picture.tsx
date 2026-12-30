@@ -3,6 +3,7 @@ import { isPreset } from "./api";
 import type { Reference } from "./preset-preview";
 import { PresetPicture, useNear } from "./preset-tile";
 import { useFont } from "./specimen";
+import { Waveform } from "./waveform";
 import type { FolderEntry, ListedFile } from "./types";
 
 /** What a file looks like. Without a preview, it shows its type. */
@@ -16,6 +17,8 @@ function Picture({ item }: { item: ListedFile }) {
   const [failed, setFailed] = useState(false);
   const fontFamily = useFont({ id: item.id, preview: near ? item.preview : "" });
   const content = failed ? null
+    : item.sound?.art ? <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
+      : item.sound?.peaks ? <Waveform peaks={item.sound.peaks} bars={32} done={0} />
     : item.preview === "image" ? <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} />
       : item.preview === "video" && near ? <video src={"/api/preview/" + item.id} muted playsInline preload="metadata" onError={() => setFailed(true)} />
         : fontFamily ? <b style={{ fontFamily }}>Aa</b> : null;

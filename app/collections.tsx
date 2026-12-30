@@ -5,6 +5,7 @@ import { useState } from "react";
 import { browseUrl, formFields, messageOf, post, request, type Selectable, selectionRef } from "./api";
 import { RightsDialog, TagsDialog } from "./bulk-edit";
 import { Dialog } from "./dialog";
+import { SoundDialog } from "./sound-dialog";
 import { useWorkspace } from "./workspace-state";
 
 export function SelectButton({ item, name }: { item: Selectable; name: string }) {
@@ -61,7 +62,7 @@ export function CollectionDialog({ refs, onClose, onDone }: { refs: string[]; on
   </Dialog>;
 }
 
-export function SelectionBar({ collection, shown = [], onChanged }: { collection?: string; shown?: string[]; onChanged?: () => void }) {
+export function SelectionBar({ collection, sounds, shown = [], onChanged }: { collection?: string; sounds?: boolean; shown?: string[]; onChanged?: () => void }) {
   const { selected, select, clearSelected, moveToTrash, refresh } = useWorkspace();
   const [open, setOpen] = useState("");
   const [message, setMessage] = useState("");
@@ -81,6 +82,7 @@ export function SelectionBar({ collection, shown = [], onChanged }: { collection
         try { await request("versions", post({ items: refs })); changed(); } catch (error) { setMessage(messageOf(error)); }
       }}>Keep as versions</button>}
       <button type="button" onClick={() => setOpen("tags")}>Tag</button>
+      {sounds && <button type="button" onClick={() => setOpen("sounds")}>Categorize</button>}
       <button type="button" onClick={() => setOpen("rights")}>Set rights</button>
       {collection && <button type="button" onClick={async () => {
         try {
@@ -97,6 +99,7 @@ export function SelectionBar({ collection, shown = [], onChanged }: { collection
     </div>
     {open === "collection" && <CollectionDialog refs={refs} onClose={close} onDone={clearSelected} />}
     {open === "tags" && <TagsDialog refs={refs} onClose={close} onDone={changed} />}
+    {open === "sounds" && <SoundDialog refs={refs} onClose={close} onDone={changed} />}
     {open === "rights" && <RightsDialog refs={refs} onClose={close} onDone={changed} />}
   </>;
 }

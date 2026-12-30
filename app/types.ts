@@ -90,7 +90,36 @@ interface Listed {
   expires: string;
 }
 
+/** What Yadam knows about a sound. The last word have people, then the file, then its name, then measurements. */
+export interface Sound {
+  title: string;
+  artist: string;
+  album: string;
+  year: string;
+  genre: string[];
+  mood: string[];
+  instrument: string[];
+  theme: string[];
+  bpm: number | null;
+  /** Such as "A minor". */
+  key: string;
+  /** Which values are only measured, and may be wrong. */
+  measured: ("bpm" | "key")[];
+  /** In seconds. This and the next two are missing until a browser has measured the sound. */
+  duration: number | null;
+  /** In LUFS. */
+  loudness: number | null;
+  /** 240 values from 0 to 255, as Base64. */
+  peaks: string;
+  /** Whether there is a cover, at /api/thumbnail/<id>. */
+  art: boolean;
+}
+
+export type SoundFacet = "genre" | "mood" | "instrument" | "theme" | "tempo" | "key" | "length";
+
 export interface FileItem extends FileBase, Listed {
+  /** For audio files. */
+  sound?: Sound;
   /** How many versions this file stands for, if there are more. */
   versions?: number;
   credit?: string;
@@ -132,6 +161,7 @@ export interface Browse {
   /** Design files by the app that made them. */
   apps: Record<string, number>;
   colors: Partial<Record<Color, number>>;
+  sounds: Record<SoundFacet, Record<string, number>>;
   /** The picture that the results are similar to. */
   similar: { id: string; name: string } | null;
   cameras: Record<string, number>;
@@ -360,6 +390,8 @@ export interface PhotoDetails {
 export interface AssetDetail extends FileBase {
   /** Read from the file, for images. */
   photo?: PhotoDetails;
+  /** For audio files. */
+  sound?: Sound;
   path: string;
   inferred: string[];
   fontDetails?: Record<string, string>;

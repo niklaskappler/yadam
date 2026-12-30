@@ -72,6 +72,10 @@ def change(library, fields):
                     library.save(key, {**pack, "edits": {**pack["edits"], **{asset_id: edited(pack["edits"].get(asset_id, [])) for asset_id in ids}}})
                 else:
                     library.save(key, {**pack, "tags": edited(pack["tags"])})
+    sound = fields.get("sound", {})
+    if not isinstance(sound, dict):
+        raise ValueError("Invalid value for sound.")
+    library.sounds.add_entries(rows, sound)
     if rights:
         for source_id, pack in {source["id"]: pack for source, _, pack, _, _ in rows}.items():
             library.edit_source(source_id, {"rights": {**pack.get("rights", {}), **rights}})

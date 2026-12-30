@@ -6,6 +6,7 @@ import { browseUrl, countLabel, dateLabel, displayName, formFields, messageOf, p
 import { FavoriteButton } from "./collections";
 import { Dialog } from "./dialog";
 import { SourceFacts } from "./rights";
+import { soundUrl } from "./sound-labels";
 import { colorLabel, Swatch } from "./swatch";
 import type { AssetDetail, Color, FileItem, PhotoDetails, Version } from "./types";
 import { useWorkspace } from "./workspace-state";
@@ -58,14 +59,14 @@ function Stage({ item }: { item: AssetDetail }) {
   if (item.pages) return <Pages key={item.id} item={item} count={item.pages} />;
   if (item.preview === "image") return <ZoomImage key={item.id} src={url} alt={item.name} enlarge={item.group !== "Design"} vector={item.ext === "svg"} />;
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
-  if (item.preview === "audio") return <audio key={item.id} src={url} controls />;
+  if (item.preview === "audio") return <p><Link href={soundUrl(item.id)}>Open this sound</Link></p>;
   if (readable.has(item.ext) && item.size < 512 * 1024) return <TextPreview item={item} />;
   if (item.companion) return <ZoomImage key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
   if (item.group === "Design") return <p>This file has no preview inside. Download it to open it in its app.</p>;
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;
 }
 
-function Versions({ detail, onOpen, onSaved }: { detail: AssetDetail; onOpen: (version: Version) => void; onSaved: () => void }) {
+export function Versions({ detail, onOpen, onSaved }: { detail: AssetDetail; onOpen: (version: Version) => void; onSaved: () => void }) {
   const [message, setMessage] = useState("");
   return <section className="versions"><h3>{countLabel("Versions", detail.versions.length)}</h3>
     <ul className="pick-list">{detail.versions.map((version) => <li key={version.id}>

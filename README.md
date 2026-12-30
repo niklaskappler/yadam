@@ -41,7 +41,8 @@ Yadam keeps every download as an untouched original, organizes what is inside, a
 - **Trash and bulk editing.** Tag, license or remove many files at once, and undo it.
 - **Collections** group assets from any source.
 - **Design files** from Figma, XD, Sketch, InDesign and Illustrator show the preview saved inside them. Filter them by app.
-- **Images, vectors, video and audio** are in the same library, with previews.
+- **Audio** with waveforms, a player that goes on from page to page, tempo, key and loudness, and filters by genre, mood, instrument and theme.
+- **Images, vectors and video** are in the same library, with previews.
 - **No database, no lock-in.** The library is a folder you can back up, move and read without Yadam.
 - **Your server, your files.** No account and no tracking.
 
@@ -92,7 +93,7 @@ Without a password, everyone who can reach Yadam can view, change and delete ass
 
 - Import fonts from public providers such as Google Fonts
 - A Mac app that activates fonts and places presets in Lightroom
-- Waveforms for audio and scrubbing for video
+- Scrubbing for video
 - Reading archives inside other archives
 
 The [roadmap](docs/roadmap.md) has the details. Is something missing? [Suggest a feature](https://github.com/niklaskappler/yadam/issues/new/choose).

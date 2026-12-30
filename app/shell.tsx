@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { browseUrl, filesUrl, mainGroups } from "./api";
 import { ImportDialog } from "./import-dialog";
+import { SoundMeasuring } from "./sound-measuring";
 import { TrashNotice } from "./trash-list";
 import { useWorkspace } from "./workspace-state";
 
@@ -13,7 +14,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [importing, setImporting] = useState<{ transfer?: DataTransfer } | null>(null);
-  const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Presets" : pathname === "/files" ? "Files" : params.get("group");
+  const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Presets" : pathname.startsWith("/sounds/") ? "Audio" : pathname === "/files" ? "Files" : params.get("group");
   const groups = [...mainGroups, ...(overview.files ? ["Files"] : [])];
 
   useEffect(() => {
@@ -49,6 +50,7 @@ export function Shell({ children }: { children: ReactNode }) {
     </header>
     {children}
     <TrashNotice />
+    <SoundMeasuring />
     {importing && <ImportDialog transfer={importing.transfer} onClose={() => setImporting(null)} />}
   </>;
 }

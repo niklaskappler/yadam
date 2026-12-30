@@ -47,8 +47,6 @@
 .file-open:hover strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .file-line .select-button { width: 32px; height: 32px; border-radius: 10px; background: none; }
 .file-line .select-button[aria-pressed=true] { background: var(--ink); }
-.play { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; text-align: center; }
-.play-progress { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--ink); }
 
 
 .rights-warning { max-width: 80ch; }

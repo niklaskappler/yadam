@@ -24,8 +24,9 @@ Fonts/unpacked/<Family>/…       fonts are grouped by family instead
   <xx>/<sha256>/metadata.json   one record for each imported file
   <xx>/<sha256>/contents.zip    a readable copy, only for RAR and 7z
   pictures.json                 colors and layout of pictures, can be made again
+  sounds.json                   measurements of sounds, can be made again
   <xx>/<sha256>/small/          small previews, can be made again
-  <xx>/<sha256>/covers/         pictures from inside design files, created when first shown
+  <xx>/<sha256>/covers/         pictures from inside design files and sounds, created when first shown
 ```
 
 The `raw/` folders and `.yadam/` are the source of truth. The `unpacked/` folders are created from them.
@@ -56,6 +57,7 @@ Earlier versions stored originals in `Files/` and copies in `Assets/<Type>/`. Bo
 | `extracted` | Member ID to its copy in an `unpacked/` folder |
 | `name`, `source`, `notes`, `tags`, `rights`, `usedIn`, `documents` | What people can edit about a source |
 | `edits` | Tags of single members |
+| `sounds` | What people set for single sounds: categories, tempo and key |
 | `detected` | A license found in bundled documents. It is a suggestion, never a decision. |
 
 Records from earlier versions stay readable. `Library.prepare()` adds missing fields at start.
@@ -81,6 +83,9 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `api.py` | HTTP routes, errors, downloads and range requests |
 | `library.py` | The library: import, extract, search, edit, collections |
 | `pictures.py` | Small previews, colors and similar pictures. The worker fills it. |
+| `background.py` | Hands out work that others do for the service, and keeps the results |
+| `audio.py` | Title, artist, tempo, key and cover noted inside sound files |
+| `sounds.py` | Categories, tempo and key of sounds, and what they can be found by. An open window of the app measures them. |
 | `photos.py` | Size, camera, date and keywords inside images |
 | `searches.py` | Saved searches |
 | `reminders.py` | Licenses that end soon, and restricted files in collections |
@@ -109,6 +114,9 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 |---|---|
 | `browser.tsx` | The browse view. All filters are in the address. |
 | `file-browser.tsx`, `file-picture.tsx`, `file-dialogs.tsx`, `folder-tree.tsx` | The Files page: views, selection, keys, and drag and drop |
+| `player.tsx` | The one player for all pages, and the small player at the bottom |
+| `sound-page.tsx`, `sound-line.tsx`, `sound-dialog.tsx`, `waveform.tsx` | Sounds: their page, their line in a list, editing, and the waveform |
+| `sound-measuring.tsx`, `sound-worker.ts`, `sound-analysis.ts` | Measuring new sounds in the background |
 | `paged.ts` | Lists that load page by page |
 | `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
 | `bulk-edit.tsx`, `trash-list.tsx` | Dialogs for a selection, and the trash |
@@ -125,6 +133,18 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 
 If the worker stops, everything else goes on and it is started again. A picture that stops it twice is skipped. Similar pictures are those with a small distance between their 8 × 8 fields, so it finds similar colors in similar places, not the same subject.
 
+## Measuring sounds
+
+The service cannot decode sounds without another program, but every browser can. While the app is open on a computer, `sound-measuring.tsx` asks for one new sound at a time (`GET /api/sounds`), decodes it at 22,050 Hz, and measures it in a web worker. Length, loudness, tempo, key and the waveform go back to the service (`PUT /api/sounds/<id>`). A window has three minutes for a sound before another window gets it. Phones do not measure, and files over 40 MB, or 200 MB for WAV and FLAC, are left out.
+
+- **Loudness** follows ITU-R BS.1770.
+- **Tempo** looks for a regular distance between the starts of notes. A short loop is expected to hold whole bars.
+- **Key** compares how often each note sounds with the profiles of Krumhansl and Kessler.
+
+Both can be wrong. With 169 loops of a few seconds and known values, the tempo was right for two of three, and half or double for one of ten. The key was right for four of ten, and a fifth away for two of ten. So values from people, from the file and from its name come first, and the interface marks measured ones with ≈. Use such a comparison when you change the analysis.
+
+Genre, mood, instrument and theme are not heard. `sounds.py` looks for known words in names, folders and notes inside the file.
+
 ## HTTP API
 
 The API is made for the app and can change between versions. Paths are the same in the browser, except that files are under `/api/download`, `/api/preview` and `/api/thumbnail`.
@@ -132,7 +152,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | Request | Purpose |
 |---|---|
 | `GET /api/overview` | Types, sources, tags and collections with counts |
-| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&app=&camera=&year=&color=&similar=&page=` | Search and browse |
+| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&page=` | Search and browse |
 | `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |
@@ -149,7 +169,8 @@ The API is made for the app and can change between versions. Paths are the same 
 | `POST /api/versions`, `/api/versions/separate` | Group files as versions, or separate them |
 | `GET`, `POST /api/layout` | What is still in the folders of earlier versions, move it |
 | `GET`, `POST /api/integrity` | Whether the originals are undamaged, check them now |
+| `GET /api/sounds`, `PUT`, `POST /api/sounds/<id>` | The next sound to measure, store its measurements, change its details |
 | `POST /api/searches`, `DELETE /api/searches/<id>` | Save and remove searches |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |
-| `GET /thumbnail/<id>` | A small WebP, or the original until there is one |
+| `GET /thumbnail/<id>` | A small WebP, or the original until there is one. For sounds, the cover. |
 | `GET /api/health` | Whether the storage is available |

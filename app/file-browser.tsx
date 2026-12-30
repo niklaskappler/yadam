@@ -12,9 +12,12 @@ import { NameDialog, TargetDialog } from "./file-dialogs";
 import { FilePicture, FolderPicture } from "./file-picture";
 import { Disclosure, FolderTree, parentOf, startDrag, useDropTarget } from "./folder-tree";
 import { OldFolders } from "./old-folders";
+import { usePlayer } from "./player";
 import { usePaged } from "./paged";
 import { type Reference, usePresetReference } from "./preset-preview";
 import { PresetBar } from "./preset-tile";
+import { SoundDialog } from "./sound-dialog";
+import { soundUrl } from "./sound-labels";
 import type { Folder, FolderEntry, Group, Kept, ListedFile, PathAnswer, Removed, Transferred } from "./types";
 import { useWorkspace } from "./workspace-state";
 
@@ -29,7 +32,7 @@ const columns = { name: "Name", type: "Type", size: "Size", added: "Added" };
 const views = { "": "List", tree: "Tree", preview: "Preview" };
 const pageOf = (item: ListedFile) => item.archive ? browseUrl({ source: item.id })
   : item.fontKey ? "/fonts/" + encodeURIComponent(item.fontKey) + "?style=" + encodeURIComponent(item.id)
-    : isPreset(item) ? "/presets/" + encodeURIComponent(item.id) : "";
+    : item.group === "Audio" ? soundUrl(item.id) : isPreset(item) ? "/presets/" + encodeURIComponent(item.id) : "";
 
 const areas = {
   raw: "Originals. Sort them into folders as you like. They stay with their type, and their content never changes.",
@@ -96,11 +99,12 @@ interface FilesProps {
   children: ReactNode;
 }
 
-type Asking = "" | "folder" | "rename" | "move" | "copy" | "collection" | "tags" | "rights";
+type Asking = "" | "folder" | "rename" | "move" | "copy" | "collection" | "tags" | "rights" | "sounds";
 
 function Files({ params, link, clipboard, setClipboard, notice, setNotice, transfer, drop, children }: FilesProps) {
   const router = useRouter();
   const { refresh, showTrashed } = useWorkspace();
+  const player = usePlayer();
   const { path = "", view = "", sort = "" } = params;
   const deep = Boolean(params.deep || params.q);
   const query = new URLSearchParams(Object.entries(params).filter((entry): entry is [string, string] => entry[0] !== "view" && Boolean(entry[1])));
@@ -121,6 +125,10 @@ function Files({ params, link, clipboard, setClipboard, notice, setNotice, trans
   const files = chosen.filter(isFile);
   const movable = chosen.length > 0 && chosen.every((entry) => entry.movable);
   const removable = chosen.length > 0 && chosen.every((entry) => entry.removable);
+  const sound = files.length === 1 && chosen.length === 1 && files[0].preview === "audio" ? files[0] : null;
+  const listen = () => {
+    if (sound) player.track?.id === sound.id ? player.toggle() : player.play(sound, data?.items.filter((item) => item.preview === "audio"));
+  };
   const paths = chosen.map((entry) => entry.path);
   // Reading the order from the page covers every view, and folders that are open in the tree.
   const rows = () => [...list.current?.querySelectorAll<HTMLElement>("[data-path]") ?? []];
@@ -246,6 +254,7 @@ function Files({ params, link, clipboard, setClipboard, notice, setNotice, trans
       if (command && event.key === "x") { remember(false); return true; }
       if (event.key === "Escape") { clear(); return true; }
       if (!inList && target !== document.body) return false;
+      if (sound && event.key === " ") { listen(); return true; }
       if (chosen.length === 1 && (event.key === "Enter" || command && event.key === "ArrowDown")) { open(chosen[0]); return true; }
       if (chosen.length === 1 && event.key === "F2" && movable) { setAsking("rename"); return true; }
       if (event.key === "Delete" || event.key === "Backspace") { if (removable) trash(); else setNotice("This folder belongs to the structure of the library and cannot be deleted."); return true; }
@@ -257,8 +266,9 @@ function Files({ params, link, clipboard, setClipboard, notice, setNotice, trans
   useEffect(() => { latest.current = press; });
   useEffect(() => {
     const listen = (event: KeyboardEvent) => latest.current(event);
-    window.addEventListener("keydown", listen);
-    return () => window.removeEventListener("keydown", listen);
+    // Before the player, which also listens for the space bar.
+    window.addEventListener("keydown", listen, true);
+    return () => window.removeEventListener("keydown", listen, true);
   }, []);
 
   // A message belongs to the folder it was shown in.
@@ -329,12 +339,14 @@ function Files({ params, link, clipboard, setClipboard, notice, setNotice, trans
     {chosen.length > 0 ? <div className="selection-bar" role="region" aria-label="Selection">
       <span>{notice || (single && !removable ? `${single.name} belongs to the structure of the library` : `${itemsLabel(chosen.length)} selected`)}</span>
       {single && <button type="button" onClick={() => open(single)}>Open</button>}
+      {sound && <button type="button" onClick={listen}>{player.playing && player.track?.id === sound.id ? "Pause" : "Play"}</button>}
       {movable && <button type="button" onClick={() => setAsking("move")}>Move</button>}
       {movable && <button type="button" onClick={() => setAsking("copy")}>Copy</button>}
       {movable && single && <button type="button" onClick={() => setAsking("rename")}>Rename</button>}
       {files.length === chosen.length && <>
         {files.every((file) => !file.archive) && <button type="button" onClick={() => setAsking("collection")}>Add to collection</button>}
         <button type="button" onClick={() => setAsking("tags")}>Tag</button>
+        {files.every((file) => file.group === "Audio") && <button type="button" onClick={() => setAsking("sounds")}>Categorize</button>}
         <button type="button" onClick={() => setAsking("rights")}>Set rights</button></>}
       {single && !isFolder(single) && <a href={"/api/download/" + single.id} download>Download</a>}
       {removable && <button type="button" onClick={trash}>Move to trash</button>}
@@ -346,6 +358,7 @@ function Files({ params, link, clipboard, setClipboard, notice, setNotice, trans
       start={data?.writable ? path : ""} onSubmit={(target) => put(target, paths, asking === "copy")} onClose={close} />}
     {asking === "collection" && <CollectionDialog refs={files.map(refOf)} onClose={close} onDone={clear} />}
     {asking === "tags" && <TagsDialog refs={files.map(refOf)} onClose={close} onDone={() => { close(); refresh(); }} />}
+    {asking === "sounds" && <SoundDialog refs={files.map(refOf)} onClose={close} onDone={() => { close(); refresh(); }} />}
     {asking === "rights" && <RightsDialog refs={files.map(refOf)} onClose={close} onDone={() => { close(); refresh(); }} />}
   </>;
 }

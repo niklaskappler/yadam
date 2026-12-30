@@ -31,17 +31,7 @@ export function MediaTile({ item, onOpen }: TileProps) {
 }
 
 export function FileLine({ item, onOpen }: TileProps) {
-  const audio = useRef<HTMLAudioElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
   return <li className="file-line">
-    {item.preview === "audio" && <>
-      <button type="button" className="play" aria-label={`${playing ? "Pause" : "Play"} ${item.name}`}
-        onClick={() => playing ? audio.current!.pause() : audio.current!.play().catch(() => setPlaying(false))}>{playing ? "❚❚" : "▶"}</button>
-      <audio ref={audio} src={"/api/preview/" + item.id} preload="none" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
-        onTimeUpdate={(event) => setProgress(event.currentTarget.currentTime / event.currentTarget.duration || 0)} />
-      <span className="play-progress" style={{ width: progress * 100 + "%" }} />
-    </>}
     <button type="button" className="file-open" onClick={onOpen}>
       <strong>{displayName(item)}{item.versions && <small>, {countLabel("Versions", item.versions)}</small>}</strong><span>{item.folder || item.source.name}</span><span>{item.ext.toUpperCase()}</span><span>{sizeLabel(item.size)}</span>
     </button>

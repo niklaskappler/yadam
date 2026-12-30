@@ -6,8 +6,9 @@ from uuid import uuid4
 
 from .fields import text
 from .files import write_json
+from .sounds import FACETS
 
-FILTERS = {"q", "group", "source", "folder", "tag", "usage", "collection", "app", "camera", "year", "color"}
+FILTERS = {"q", "group", "source", "folder", "tag", "usage", "collection", "app", "camera", "year", "color", *FACETS}
 
 
 class Searches:
