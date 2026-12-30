@@ -22,13 +22,22 @@ const backend = spawn(process.env.YADAM_PYTHON || "python3", [
 ], { cwd, stdio: ["ignore", "pipe", "inherit"] });
 
 let next;
+let worker;
 let stopping = false;
 function stop(code) {
   if (stopping) return;
   stopping = true;
   process.exitCode = code;
   if (next && next.exitCode === null) next.kill();
+  if (worker && worker.exitCode === null) worker.kill();
   if (backend.exitCode === null) backend.kill();
+}
+// Previews are a comfort. If they stop, the app goes on without them and they are tried again.
+function startWorker(backendPort) {
+  if (stopping) return;
+  worker = spawn(process.execPath, ["scripts/pictures.ts"], { cwd, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, YADAM_BACKEND_PORT: backendPort } });
+  worker.on("error", (error) => console.error(error.message));
+  worker.on("exit", () => { if (!stopping) setTimeout(startWorker, 10_000, backendPort).unref(); });
 }
 process.on("SIGINT", () => stop(0));
 process.on("SIGTERM", () => stop(0));
@@ -43,6 +52,7 @@ createInterface({ input: backend.stdout }).on("line", (line) => {
   ], { cwd, stdio: "inherit", env: {
     NEXT_TELEMETRY_DISABLED: "1", ...process.env, YADAM_PORT: port, YADAM_BACKEND_PORT: match[1], YADAM_NETWORK_HOSTS: network.join(","),
   } });
+  startWorker(match[1]);
   if (network.length) console.log(`On your network: ${network.map((name) => `http://${name}:${port}`).join("  ")}`);
   next.on("error", (error) => { console.error(error.message); stop(1); });
   next.on("exit", (code) => stop(code ?? 1));

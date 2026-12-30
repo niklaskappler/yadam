@@ -15,6 +15,8 @@ export function SaveSearch({ filters }: { filters: Partial<Record<string, string
   const [naming, setNaming] = useState(false);
   const [message, setMessage] = useState("");
   const query = queryOf(filters);
+  // A search for similar pictures belongs to one asset, not to a question.
+  if (filters.similar) return null;
   // A type alone is in the navigation already.
   if (Object.keys(filters).filter((name) => filters[name]).length < 2 && !filters.q) return null;
   const saved = overview.searches.find((entry) => entry.query === query);

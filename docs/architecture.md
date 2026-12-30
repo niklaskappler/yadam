@@ -23,6 +23,8 @@ Fonts/unpacked/<Family>/…       fonts are grouped by family instead
   collections.json              your collections
   <xx>/<sha256>/metadata.json   one record for each imported file
   <xx>/<sha256>/contents.zip    a readable copy, only for RAR and 7z
+  pictures.json                 colors and layout of pictures, can be made again
+  <xx>/<sha256>/small/          small previews, can be made again
   <xx>/<sha256>/covers/         pictures from inside design files, created when first shown
 ```
 
@@ -78,6 +80,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `__main__.py` | Command line and start |
 | `api.py` | HTTP routes, errors, downloads and range requests |
 | `library.py` | The library: import, extract, search, edit, collections |
+| `pictures.py` | Small previews, colors and similar pictures. The worker fills it. |
 | `photos.py` | Size, camera, date and keywords inside images |
 | `searches.py` | Saved searches |
 | `reminders.py` | Licenses that end soon, and restricted files in collections |
@@ -115,14 +118,20 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | `xmp-settings.ts`, `lrtemplate.ts` | Read presets. Older templates are converted to XMP. |
 | `preset-render.ts` | Applies settings to a photo. It is an approximation in sRGB. |
 
+## Picture worker
+
+`scripts/pictures.ts` is a separate process, started by `scripts/run-local.mjs`. It asks the service which pictures are new (`GET /pictures`), describes each with `sharp` in `scripts/look.ts`, and sends back the main colors, the picture reduced to 8 × 8 fields, and a small WebP (`PUT /pictures/<id>`). What someone is looking at comes first. The app does not pass these two paths on.
+
+If the worker stops, everything else goes on and it is started again. A picture that stops it twice is skipped. Similar pictures are those with a small distance between their 8 × 8 fields, so it finds similar colors in similar places, not the same subject.
+
 ## HTTP API
 
-The API is made for the app and can change between versions. Paths are the same in the browser, except that files are under `/api/download` and `/api/preview`.
+The API is made for the app and can change between versions. Paths are the same in the browser, except that files are under `/api/download`, `/api/preview` and `/api/thumbnail`.
 
 | Request | Purpose |
 |---|---|
 | `GET /api/overview` | Types, sources, tags and collections with counts |
-| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&app=&camera=&year=&page=` | Search and browse |
+| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&app=&camera=&year=&color=&similar=&page=` | Search and browse |
 | `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |
@@ -139,4 +148,5 @@ The API is made for the app and can change between versions. Paths are the same 
 | `GET`, `POST /api/integrity` | Whether the originals are undamaged, check them now |
 | `POST /api/searches`, `DELETE /api/searches/<id>` | Save and remove searches |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |
+| `GET /thumbnail/<id>` | A small WebP, or the original until there is one |
 | `GET /api/health` | Whether the storage is available |

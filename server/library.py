@@ -23,6 +23,7 @@ from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
 from .layout import UNPACKED, Layout
+from .pictures import COLORS, Pictures
 from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .reminders import expiring, restrictions
@@ -60,6 +61,8 @@ class Library:
         self.lock = Lock()
         self.extract_lock = Lock()
         self.packs = {}
+        # Counts changes, so that background work knows when to look again.
+        self.revision = 0
         self.layout = Layout(self)
         self.duplicates = Duplicates(self)
         self.trash = Trash(self)
@@ -70,6 +73,7 @@ class Library:
         self.searches = Searches(self)
         self.versions = Versions(self)
         self.integrity = Integrity(self)
+        self.pictures = Pictures(self)
         self.scan_state = {"running": False}
         manifests = [*archive.glob("[0-9a-f][0-9a-f]/*/metadata.json"),
                      *(archive / ".yadam").glob("[0-9a-f][0-9a-f]/*/metadata.json")]
@@ -134,6 +138,7 @@ class Library:
     def save(self, key, pack):
         write_json(self.directory(key) / "metadata.json", pack)
         self.packs[key] = pack
+        self.revision += 1
 
     def store_original(self, staged, relative, key, pack):
         placements = pack.get("placements", {})
@@ -611,6 +616,7 @@ class Library:
                 "tags": pack["edits"].get(asset_id, []) if key != asset_id else pack["tags"],
                 "archivePath": pack.get("extracted", {}).get(asset_id) or next(iter(pack.get("placements", {}).values()), ""),
                 "companion": companion,
+                "colors": self.pictures.colors(asset_id),
                 "versions": [{**{field: by_id[version][1][field] for field in ("id", "name", "ext", "group", "size", "preview", "locked", "pdf", "pages") if field in by_id[version][1]},
                               "added": by_id[version][0].get("added", "")} for version in versions]}
 
@@ -683,7 +689,10 @@ class Library:
         def param(name):
             return query.get(name, [""])[0]
         search = param("q").casefold().split()
-        group, source_id, folder, tag, usage, app, camera, year = (param(name) for name in ("group", "source", "folder", "tag", "usage", "app", "camera", "year"))
+        group, source_id, folder, tag, usage, app, camera, year, color, similar = (
+            param(name) for name in ("group", "source", "folder", "tag", "usage", "app", "camera", "year", "color", "similar"))
+        likeness = self.pictures.similar(similar) if similar else {}
+        example = self.get(similar)[2] if similar else None
         try:
             page = max(1, int(param("page") or 1))
         except ValueError:
@@ -703,12 +712,14 @@ class Library:
         matching_families = {}
         preset_totals = {}
         matching_presets = {}
-        groups, sources, folders, tags, usages, apps, cameras, years = {}, {}, {}, {}, {}, {}, {}, {}
+        groups, sources, folders, tags, usages, apps, cameras, years, colors = {}, {}, {}, {}, {}, {}, {}, {}, {}
         rights = []
         versions = self.versions.find(rows)
         shown = {}
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
+                continue
+            if similar and item["id"] not in likeness:
                 continue
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
             kind = item["group"]
@@ -749,6 +760,11 @@ class Library:
                     counts.setdefault(value, set()).add(unit)
             if (camera and camera != photo.get("camera")) or (year and year != taken):
                 continue
+            own_colors = self.pictures.colors(item["id"])
+            for name in own_colors:
+                colors.setdefault(name, set()).add(unit)
+            if color and color not in own_colors:
+                continue
             sources.setdefault((source["name"], source["id"]), set()).add(unit)
             for path in ([place] if family else parents(place)):
                 folders.setdefault(path, set()).add(unit)
@@ -785,7 +801,9 @@ class Library:
 
         def order(item):
             loose_set = item["group"] == "Presets" and not source_id and not item.get("set")
-            return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), loose_set and 1 + item["source"]["single"],
+            # The best match comes first when looking for something in particular.
+            rank = likeness.get(item["id"], 0) if similar else -self.pictures.colors(item["id"]).get(color, 0) if color else 0
+            return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), rank, loose_set and 1 + item["source"]["single"],
                     natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
                     natural(item["folder"]) if (source_id or loose_set) and not item.get("family") else [],
                     # Files that can only be listed would tear the gallery apart.
@@ -803,6 +821,8 @@ class Library:
                             for path, units in sorted(folders.items(), key=lambda entry: [natural(part) for part in entry[0].split("/")]) if path],
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
                 "apps": {name: len(units) for name, units in sorted(apps.items())},
+                "colors": {name: len(colors[name]) for name in COLORS if name in colors},
+                "similar": example and {"id": similar, "name": example["name"]},
                 "cameras": {name: len(units) for name, units in sorted(cameras.items(), key=lambda entry: entry[0].casefold())},
                 "years": {name: len(units) for name, units in sorted(years.items(), reverse=True)},
                 "usages": {name: len(units) for name, units in usages.items()},
@@ -872,7 +892,8 @@ class Library:
                                     "edits": {**target["edits"], **({member_id: tags} if tags else {})}})
             self.replace_reference(key, member_id)
             (self.directory(key) / "metadata.json").unlink()
-            shutil.rmtree(self.directory(key) / "covers", ignore_errors=True)
+            for folder in ("covers", "small"):
+                shutil.rmtree(self.directory(key) / folder, ignore_errors=True)
             del self.packs[key]
             for path in files:
                 path.unlink(missing_ok=True)

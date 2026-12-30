@@ -6,6 +6,8 @@ export type Preview = "" | "image" | "video" | "audio" | "font" | "pdf";
 export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
 export type Counts = Partial<Record<Group, number>>;
 
+export type Color = "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink" | "brown" | "black" | "gray" | "white";
+
 /** Empty until someone reviews the source. */
 export interface Rights {
   usage?: Usage;
@@ -129,6 +131,9 @@ export interface Browse {
   tags: Record<string, number>;
   /** Design files by the app that made them. */
   apps: Record<string, number>;
+  colors: Partial<Record<Color, number>>;
+  /** The picture that the results are similar to. */
+  similar: { id: string; name: string } | null;
   cameras: Record<string, number>;
   years: Record<string, number>;
   usages: Partial<Record<Exclude<Usage, ""> | "none", number>>;
@@ -326,6 +331,8 @@ export interface AssetDetail extends FileBase {
   companion: string;
   /** The newest first. Empty if there is only one. */
   versions: Version[];
+  /** The share of each main color, from 0 to 1. Empty until the picture was looked at. */
+  colors: Partial<Record<Color, number>>;
 }
 
 export interface FamilyDetail {

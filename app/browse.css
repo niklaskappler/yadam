@@ -78,6 +78,9 @@
 .saved-searches li { display: flex; align-items: center; gap: 16px; }
 .saved-searches li a { flex: 1; }
 
+.swatch { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%); }
+.color-links { display: flex !important; flex-wrap: wrap; gap: 4px 14px !important; }
+
 .versions h3 { padding-bottom: 6px; color: var(--muted); font-size: 15px; font-weight: 400; }
 .versions .pick-list { margin-bottom: 8px; }
 .versions [aria-current] span { font-weight: 700; }

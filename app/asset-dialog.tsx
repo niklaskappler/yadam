@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { countLabel, dateLabel, displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
+import { browseUrl, countLabel, dateLabel, displayName, formFields, messageOf, post, request, sizeLabel } from "./api";
 import { FavoriteButton } from "./collections";
 import { Dialog } from "./dialog";
 import { SourceFacts } from "./rights";
-import type { AssetDetail, FileItem, PhotoDetails, Version } from "./types";
+import { colorLabel, Swatch } from "./swatch";
+import type { AssetDetail, Color, FileItem, PhotoDetails, Version } from "./types";
 import { useWorkspace } from "./workspace-state";
 import { ZoomImage } from "./zoom-image";
 
@@ -73,6 +75,13 @@ function Versions({ detail, onOpen, onSaved }: { detail: AssetDetail; onOpen: (v
     }}>These are not versions</button><p role="status">{message}</p></section>;
 }
 
+function Colors({ detail }: { detail: AssetDetail }) {
+  const found = (Object.entries(detail.colors) as [Color, number][]).sort(([, left], [, right]) => right - left);
+  return <dl className="facts"><div><dt>Colors</dt><dd className="color-links">{found.map(([color]) =>
+    <Link key={color} href={browseUrl({ group: detail.group, color })}><Swatch color={color} />{colorLabel(color)}</Link>)}</dd></div>
+    <div><dt>Looks like</dt><dd><Link href={browseUrl({ similar: detail.id })}>Show similar pictures</Link></dd></div></dl>;
+}
+
 function PhotoFacts({ photo }: { photo: PhotoDetails }) {
   const facts = { Size: photo.width && photo.height && `${photo.width} × ${photo.height} pixels`, Camera: photo.camera, Lens: photo.lens, Settings: photo.settings,
     Taken: photo.taken && dateLabel(photo.taken), Keywords: photo.keywords?.join(", ") };
@@ -123,6 +132,7 @@ export function AssetDialog({ item: listed, onClose, onMove }: { item: FileItem;
             }}>Move to trash</button>
           </div>
           {current.photo && <PhotoFacts photo={current.photo} />}
+          {Object.keys(current.colors).length > 0 && <Colors detail={current} />}
           {current.versions.length > 0 && <Versions detail={current} onOpen={(file) => setVersion({ of: listed.id, file })} onSaved={refresh} />}
           <SourceFacts source={current.source} folder={current.folder} path={current.archivePath} collections={current.collections} onSaved={refresh} />
           <TagEditor key={current.id} item={current} onSaved={refresh} />

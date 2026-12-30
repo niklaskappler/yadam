@@ -109,7 +109,7 @@ function FileTile({ item, onOpen }: { item: ListedFile; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   const fontFamily = useFont({ id: item.id, preview: near ? item.preview : "" });
   const url = "/api/preview/" + item.id;
-  const picture = failed ? null : item.preview === "image" ? <img src={url} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  const picture = failed ? null : item.preview === "image" ? <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
     : item.preview === "video" && near ? <video src={url} muted playsInline preload="metadata" onError={() => setFailed(true)} />
       : fontFamily ? <b style={{ fontFamily }}>Aa</b> : null;
   const content = picture ?? <span>{item.ext.toUpperCase() || "File"}</span>;

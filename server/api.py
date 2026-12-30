@@ -25,14 +25,19 @@ class Handler(BaseHTTPRequestHandler):
                 and self.headers.get("Origin") in {None, *(f"http://{host}" for host in allowed)}
                 and self.headers.get("Sec-Fetch-Site") != "cross-site")
 
-    def headers_for(self):
+    def log_request(self, code="-", size="-"):
+        # The worker asks for something to do every few seconds.
+        if not self.path.startswith("/pictures"):
+            super().log_request(code, size)
+
+    def headers_for(self, cache="no-store"):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
 
-    def response(self, status, content, mime):
+    def response(self, status, content, mime, cache="no-store"):
         self.send_response(status)
-        self.headers_for()
+        self.headers_for(cache)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
@@ -88,6 +93,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.json(library.integrity.report())
                 elif path == "/api/inbox":
                     self.json({**library.scan_state, "path": str(library.inbox)})
+                elif path == "/pictures":
+                    # Only for the worker. The app does not pass these paths on.
+                    self.json(library.pictures.next())
+                elif path.startswith("/thumbnail/"):
+                    self.thumbnail(path.rsplit("/", 1)[1], query)
                 elif path.startswith(("/preview/", "/download/")):
                     self.file(path.rsplit("/", 1)[1], path.startswith("/download/"), query)
                 else:
@@ -120,6 +130,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.trash.empty())
             elif self.command == "DELETE" and path.startswith("/api/trash/"):
                 self.json(library.trash.empty(path.rsplit("/", 1)[1]))
+            elif self.command == "PUT" and path.startswith("/pictures/"):
+                library.pictures.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
             elif self.command == "PUT" and path == "/api/upload":
                 length = int(self.headers.get("Content-Length", "-1"))
                 relative = query.get("path", [""])[0]
@@ -176,6 +189,16 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(value, dict):
             raise ValueError("Invalid metadata.")
         return value
+
+    def thumbnail(self, asset_id, query):
+        """A small preview, or the original as long as there is none."""
+        self.server.library.get(asset_id)
+        data = self.server.library.pictures.small(asset_id)
+        if data is None:
+            self.file(asset_id, False, query)
+        else:
+            # The ID is a checksum of the content, so the preview never changes.
+            self.response(200, data, "image/webp", "private, max-age=31536000, immutable")
 
     def file(self, asset_id, download, query):
         library = self.server.library

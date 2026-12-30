@@ -63,6 +63,8 @@ The home page lists licenses that ended or end within 30 days. A collection tell
 - **Figma** saves only a small one, about 400 pixels in size. For a closer look, export the design as PDF or PNG and add that too.
 - **Images, vectors and video** appear as a visual grid. Audio plays in the list. Text and license files open in place.
 - **Photo details:** Yadam reads size, camera, lens, settings, date and keywords from JPEG, PNG, WebP, TIFF and most raw files. Filter images by camera and year, search by camera or lens, and find keywords under **Tag**. The location is not read.
+- **Colors and similar pictures:** filter images, vectors and design files by **Color**. In a preview, **Show similar pictures** finds others with similar colors in similar places. It compares how pictures look, not what they show.
+- **Small previews** are made in the background after an import, so large photos load quickly. Until then you see the original.
 - **Favorites:** mark an asset with ☆, or several with **Favorite** in the selection bar. They are a collection on the home page.
 - **Saved searches:** choose filters, for example favorites that are fonts for commercial use, then **Save this search**. It is always up to date.
 - **Versions:** files such as `logo_v1` and `logo_v2` in the same folder appear once, with the newest in front. Open it to see the others. Select files with different names and choose **Keep as versions** to group them, or **These are not versions** to separate them. **Files** always shows every file.

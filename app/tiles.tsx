@@ -22,7 +22,7 @@ export function MediaTile({ item, onOpen }: TileProps) {
       {failed ? <span>{item.ext.toUpperCase()}</span> : item.preview === "video" ?
         <video ref={video} src={url} muted loop playsInline preload="metadata" onError={() => setFailed(true)}
           onLoadedMetadata={(event) => fit(event.currentTarget.videoWidth, event.currentTarget.videoHeight)} /> :
-        <img src={url} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)}
+        <img src={"/api/thumbnail/" + item.id} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)}
           onLoad={(event) => fit(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)} />}
     </button>
     <p title={item.name}>{item.name}{item.versions && <small>, {countLabel("Versions", item.versions)}</small>}</p>

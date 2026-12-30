@@ -13,8 +13,9 @@ import { PresetBar, PresetTile } from "./preset-tile";
 import { SaveSearch } from "./saved-searches";
 import { RightsLabel, SourceDialog, UsedIn } from "./rights";
 import { FontCard, FontLine, SpecimenBar } from "./specimen";
+import { colorLabel, Swatch } from "./swatch";
 import { FileLine, MediaTile } from "./tiles";
-import type { Browse, FileItem, Group, Item, Source, Restrictions, SourceLink, Usage } from "./types";
+import type { Browse, Color, FileItem, Group, Item, Source, Restrictions, SourceLink, Usage } from "./types";
 import { useWorkspace } from "./workspace-state";
 
 type Kind = "font" | "pack" | "preset" | "media" | "file";
@@ -74,7 +75,7 @@ function Results({ query }: { query: string }) {
       {error && <p role="status">{error}</p>}
       {filters.group === "Fonts" && data.matches > 0 && <SpecimenBar view={view} setView={(value) => router.replace(link({ view: value }), { scroll: false })} />}
       {data.matches === 0 && <section className="no-results"><p className="display">Nothing found.</p>
-        <p>{filters.collection && data.collection?.count === 0 ? "Select assets with + while browsing, then add them to this collection." : "Try another word or remove a filter."}</p>
+        <p>{filters.collection && data.collection?.count === 0 ? "Select assets with + while browsing, then add them to this collection." : filters.similar ? "No other picture has similar colors in similar places." : "Try another word or remove a filter."}</p>
         {filters.q && <Link className="button" href={link({ q: "" })}>Clear search</Link>}</section>}
       <Sections items={data.items} view={view} showGroup={!only} showFolder={Boolean(filters.source)} onOpen={setOpened} />
       {data.page < data.pages && <p ref={sentinel} className="loading-more">Loading more…</p>}
@@ -141,6 +142,7 @@ function Heading({ filters, data, onSaved }: { filters: Filters; data: Browse; o
   }, [filters.source, revision]);
   const count = foundLabel(filters.group ?? "Everything", data);
   if (filters.source) return <SourceHeading source={source} count={count} whole={!filters.folder} onSaved={onSaved} />;
+  if (data.similar) return <header className="title-row"><h1>Like {data.similar.name}</h1><p>{count}</p></header>;
   if (data.collection) return <CollectionHeading key={data.collection.id + data.collection.name} collection={data.collection} count={count} onSaved={onSaved} />;
   return <header className="title-row"><h1>{filters.group === "Files" ? "Other files" : filters.group ?? (filters.q ? `“${filters.q}”` : "Everything")}</h1><p>{count}</p></header>;
 }
@@ -218,16 +220,17 @@ function Restricted({ counts }: { counts: Restrictions }) {
 interface FacetEntry {
   value: string;
   label: string;
+  mark?: ReactNode;
   count: number;
   depth?: number;
 }
 
 export function Facet({ title, entries, current, href }: { title: string; entries: FacetEntry[]; current?: string; href: (value: string) => string }) {
   if (!entries.length) return null;
-  return <section><h2>{title}</h2><ul>{entries.map(({ value, label, count, depth = 0 }) => {
+  return <section><h2>{title}</h2><ul>{entries.map(({ value, label, mark, count, depth = 0 }) => {
     const active = current === value;
     return <li key={value} style={{ "--depth": depth }}><Link href={href(active ? "" : value)} scroll={false} aria-current={active ? "true" : undefined}>
-      <span>{label}</span>{count > 0 && <small>{count.toLocaleString("en")}</small>}</Link></li>;
+      <span>{mark}{label}</span>{count > 0 && <small>{count.toLocaleString("en")}</small>}</Link></li>;
   })}</ul></section>;
 }
 
@@ -243,8 +246,8 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
     return !parent || inside === parent || inside.startsWith(parent + "/");
   }).map(({ path, count }) => ({ value: path, label: path.split("/").at(-1) ?? "", count, depth: path.split("/").length - 1 }));
   return <nav className="index" aria-label="Filters">
-    {(filters.source || filters.collection || filters.q) && <Facet title="Type" entries={types} current={filters.group}
-      href={(group) => link({ group, folder: "", tag: "", app: "", camera: "", year: "" })} />}
+    {(filters.source || filters.collection || filters.q || filters.similar) && <Facet title="Type" entries={types} current={filters.group}
+      href={(group) => link({ group, folder: "", tag: "", app: "", camera: "", year: "", color: "" })} />}
     {filters.group === "Design" && <Facet title="App" entries={Object.entries(data.apps).map(([value, count]) => ({ value, label: value, count }))} current={filters.app}
       href={(app) => link({ app })} />}
     {filters.source && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
@@ -254,6 +257,8 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
     {!filters.source && <Facet title="Rights" entries={(Object.entries(usages) as [Usage, string][]).map(([value, label]) => ({ value: value || "none", label, count: data.usages[value || "none"] ?? 0 }))
       .filter(({ value, count }) => count || filters.usage === value)}
       current={filters.usage} href={(usage) => link({ usage })} />}
+    {(filters.similar || ["Images", "Vectors", "Design"].includes(filters.group ?? "")) && <Facet title="Color" current={filters.color} href={(color) => link({ color })}
+      entries={(Object.entries(data.colors) as [Color, number][]).map(([value, count]) => ({ value, label: colorLabel(value), mark: <Swatch color={value} />, count }))} />}
     {filters.group === "Images" && <Facet title="Camera" entries={Object.entries(data.cameras).map(([value, count]) => ({ value, label: value, count }))} current={filters.camera}
       href={(camera) => link({ camera })} />}
     {filters.group === "Images" && <Facet title="Taken" entries={Object.keys(data.years).sort().reverse().map((value) => ({ value, label: value, count: data.years[value] }))} current={filters.year}

@@ -84,6 +84,8 @@ test("the archive service answers what app/types.ts describes", async (context) 
   await post("searches", { name: "Film", query: "group=Presets&tag=Film" });
   await post("sources/" + single.id, { rights: { ...rights, expires: "2020-01-31" } });
   const gif = await upload("dot.gif", "GIF89a\x05\0\x05\0");
+  // The worker does this in the app.
+  await fetch(address.replace("/api/", "/pictures/") + gif.id, { method: "PUT", body: JSON.stringify({ colors: { red: .6 }, layout: Buffer.alloc(192).toString("base64") }) });
   const all = await call("assets") as Browse;
   const font = all.items.find((item) => item.family);
   assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
@@ -98,6 +100,8 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["AssetDetail", await call("assets/" + loose.id)],
     ["AssetDetail", await call("assets/" + gif.id)],
     ["Browse", await call("assets?collection=favorites")],
+    ["Browse", await call("assets?group=Images&color=red")],
+    ["Browse", await call("assets?similar=" + gif.id)],
     ["AssetDetail", await call(`assets/${pack.id}~1`)],
     ["Source", await call("sources/" + pack.id)],
     ["Source", await call("sources/" + encodeURIComponent("folder:Mine"))],
