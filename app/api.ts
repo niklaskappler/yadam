@@ -69,10 +69,11 @@ export const otherCount = (groups: Counts) => (Object.entries(groups) as [Group,
   .reduce((sum, [group, count]) => isMainGroup(group) ? sum : sum + count, 0);
 
 // Lightroom also uses .lrtemplate for export settings, filters and more. Only develop presets have a look to preview.
-export const isPreset = (item: Omit<PresetFile, "size">) => !item.locked && (item.ext === "xmp" || (item.ext === "lrtemplate" && item.develop !== false));
+export const isLut = ({ ext }: Pick<PresetFile, "ext">) => ["cube", "3dl"].includes(ext);
+export const isPreset = (item: Omit<PresetFile, "size">) => !item.locked && (item.ext === "xmp" || isLut(item) || (item.ext === "lrtemplate" && item.develop !== false));
 
-export const displayName = (item: Pick<PresetFile, "name" | "ext">) => ["xmp", "lrtemplate"].includes(item.ext)
-  ? item.name.replace(/\.(xmp|lrtemplate)$/i, "").replaceAll("_", " ") : item.name;
+export const displayName = (item: Pick<PresetFile, "name" | "ext">) => ["xmp", "lrtemplate", "cube", "3dl"].includes(item.ext)
+  ? item.name.replace(/\.(xmp|lrtemplate|cube|3dl)$/i, "").replaceAll("_", " ") : item.name;
 
 /** Anything that can be collected: an asset, a font family or a whole pack. */
 export interface Selectable {

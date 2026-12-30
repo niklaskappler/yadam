@@ -13,7 +13,7 @@ FORMATS = {
     "Design": "fig jam deck xd sketch ai ait indd indt idml inx psd psb pptx ppt potx ppsx key procreate",
     "3D": "glb gltf obj fbx stl ply 3mf dae usdz 3ds blend c4d max ma mb usd usda usdc abc lwo skp step stp iges igs",
     "Add-ons": "abr pat grd asl csh aco ase atn brushset",
-    "Presets": "xmp lrtemplate dcp lrt presets cube look",
+    "Presets": "xmp lrtemplate dcp lrt presets cube 3dl look",
     "Video": "mp4 mov m4v webm mkv avi mpg mpeg mts m2ts wmv flv",
     "Audio": "mp3 wav aif aiff m4a aac flac ogg opus wma",
     "Documents": "pdf txt md rtf doc docx pages csv",

@@ -4,12 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { browseUrl, countLabel, displayName, isPreset, request } from "./api";
 import { SelectButton } from "./collections";
-import { readPresetAsset, type Reference } from "./preset-preview";
+import { type Look, readLook, type Reference } from "./preset-preview";
 import { enqueue, PresetTile, useNear } from "./preset-tile";
-import { renderPreset } from "./preset-render";
 import { RightsLabel } from "./rights";
 import type { Browse, FileItem, PackItem, PresetFile } from "./types";
-import type { ParsedXmp } from "./xmp-settings";
 
 const ratio = 2;
 const shownChapters = 8;
@@ -21,13 +19,13 @@ export const packUrl = (source: string, folder?: string) => browseUrl({ source, 
 function Cover({ covers, reference }: { covers: PresetFile[]; reference: Reference | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNear(canvas);
-  const [presets, setPresets] = useState<(ParsedXmp | null)[] | null>(null);
+  const [presets, setPresets] = useState<(Look | null)[] | null>(null);
 
   useEffect(() => {
     if (!near || presets) return;
     const abort = new AbortController();
     // A preset that cannot be read leaves its strip of the photo unchanged.
-    Promise.all(covers.map((cover) => readPresetAsset(cover, abort.signal).then(({ parsed }) => parsed, () => null)))
+    Promise.all(covers.map((cover) => readLook(cover, abort.signal).catch(() => null)))
       .then((next) => { if (!abort.signal.aborted) setPresets(next); });
     return () => abort.abort();
   }, [near, presets, covers]);
@@ -44,10 +42,10 @@ function Cover({ covers, reference }: { covers: PresetFile[]; reference: Referen
     // The frame crops wide photos at the sides, so strips divide only the visible part.
     const visible = Math.min(width, height * ratio);
     const edge = (index: number) => Math.round((width - visible) / 2 + visible * index / presets.length);
-    presets.forEach((preset, index) => preset && enqueue(() => {
+    presets.forEach((look, index) => look && enqueue(() => {
       if (!active) return;
       const result = context.createImageData(width, height);
-      renderPreset(original.data, result.data, width, preset.values, preset.curves);
+      look(original.data, result.data, width);
       context.putImageData(result, 0, 0, edge(index), 0, edge(index + 1) - edge(index), height);
     }));
     return () => { active = false; };

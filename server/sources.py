@@ -92,7 +92,7 @@ def detect_license(members, archive):
 
 def default_name(filename):
     stem = PurePosixPath(filename).stem
-    return re.sub(r"(?:-main|-master|\.xmp|\.lrtemplate)$", "", stem) or filename
+    return re.sub(r"(?:-main|-master|\.xmp|\.lrtemplate|\.cube|\.3dl)$", "", stem) or filename
 
 
 def identify(pack, archive):

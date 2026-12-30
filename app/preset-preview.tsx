@@ -1,20 +1,25 @@
 "use client";
 
 import { type PointerEvent, useEffect, useRef, useState } from "react";
-import { displayName, isPreset } from "./api";
+import { displayName, isLut, isPreset } from "./api";
 import { templateToXmp } from "./lrtemplate";
+import { applyLut, parse3dl, parseCube } from "./lut";
 import { PhotoCredit } from "./photo-credit";
 import { renderPreset } from "./preset-render";
 import { livePhoto, type Photo, photos } from "./specimen-photos";
 import type { PresetFile } from "./types";
-import { type Curves, readXmp, type Settings } from "./xmp-settings";
+import { readXmp } from "./xmp-settings";
 
 export interface Reference {
   photo: Photo;
   original: ImageData;
 }
 
+/** Draws a photo with a preset or a LUT. */
+export type Look = (source: Uint8ClampedArray, target: Uint8ClampedArray, width: number) => void;
+
 const maxSize = 2 * 1024 * 1024;
+const maxLut = 16 * 1024 * 1024;
 
 export async function readPresetAsset<Asset extends PresetFile>(asset: Asset, signal: AbortSignal) {
   if (!isPreset(asset)) throw new Error("This file is not an accessible develop preset.");
@@ -27,6 +32,19 @@ export async function readPresetAsset<Asset extends PresetFile>(asset: Asset, si
     octets[0] === 254 && octets[1] === 255 ? "utf-16be" : "utf-8";
   const raw = new TextDecoder(encoding).decode(bytes);
   return { asset, raw, parsed: readXmp(asset.ext === "lrtemplate" ? templateToXmp(raw, displayName(asset)) : raw) };
+}
+
+export async function readLook(asset: PresetFile, signal: AbortSignal): Promise<Look> {
+  if (!isLut(asset)) {
+    const { parsed: { values, curves } } = await readPresetAsset(asset, signal);
+    return (source, target, width) => renderPreset(source, target, width, values, curves);
+  }
+  if (asset.size > maxLut) throw new Error("This LUT is too large to preview.");
+  const response = await fetch("/api/download/" + encodeURIComponent(asset.id), { signal });
+  if (!response.ok) throw new Error("The LUT could not be opened.");
+  const text = await response.text();
+  const lut = asset.ext === "cube" ? parseCube(text) : parse3dl(text);
+  return (source, target) => applyLut(source, target, lut);
 }
 
 async function loadReference(photo: Photo, maxEdge: number): Promise<Reference> {
@@ -109,7 +127,7 @@ export function usePresetReference(maxEdge = 960) {
   return { reference, photoError, busy, changePhoto, choosePhoto };
 }
 
-export function PresetComparison({ reference, values, curves, name }: { reference: Reference; values: Settings; curves: Curves; name: string }) {
+export function PresetComparison({ reference, look, name }: { reference: Reference; look: Look; name: string }) {
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
   const [split, setSplit] = useState(50);
@@ -122,11 +140,11 @@ export function PresetComparison({ reference, values, curves, name }: { referenc
       const context = after.current?.getContext("2d");
       if (!context) return;
       const result = context.createImageData(original.width, original.height);
-      renderPreset(original.data, result.data, original.width, values, curves);
+      look(original.data, result.data, original.width);
       context.putImageData(result, 0, 0);
     });
     return () => cancelAnimationFrame(frame);
-  }, [original, values, curves]);
+  }, [original, look]);
 
   function move(event: PointerEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
