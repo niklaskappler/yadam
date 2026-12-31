@@ -24,7 +24,7 @@ from .fonts import MAX_FONT, describe_family, describe_font, family_key
 from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
 from .layout import UNPACKED, Layout
-from .models import Models
+from .models import Models, describe_models
 from .pictures import COLORS, Pictures
 from .operations import Operations
 from .photos import describe_photo, undescribed_photo
@@ -626,7 +626,7 @@ class Library:
         companion = None if item["preview"] else self.companion(item, [row for source, _, _, row, _ in rows if source["id"] == source_id])
         family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
         refs = {asset_id, *(["family:" + family] if family else []),
-                *(["set:" + source_id] if item["group"] == "Presets" else [])}
+                *(["set:" + source_id] if item["group"] == "Presets" else []), "source:" + source_id}
         with self.lock:
             within = [{"id": entry_id, "name": entry["name"]} for entry_id, entry in self.collections.items()
                       if refs & set(entry["items"])]
@@ -753,6 +753,8 @@ class Library:
         preset_totals = {}
         matching_presets = {}
         matching_projects = {}
+        model_totals = {}
+        matching_models = {}
         groups, sources, folders, tags, usages, apps, cameras, years, colors = {}, {}, {}, {}, {}, {}, {}, {}, {}
         chosen_sound = {facet: value for facet in FACETS if (value := param(facet))}
         sounds = {facet: {} for facet in FACETS}
@@ -774,12 +776,15 @@ class Library:
             in_set = kind == "Presets" and not source["single"]
             if in_set:
                 preset_totals[source["id"]] = preset_totals.get(source["id"], 0) + 1
-            if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else "",
+            in_models = kind == "3D" and bool(pack["members"])
+            if in_models:
+                model_totals[source["id"]] = model_totals.get(source["id"], 0) + 1
+            if collection and not refs & {item["id"], "source:" + source["id"], "family:" + family, "set:" + source["id"] if in_set else "",
                                               "project:" + project["id"] if project else ""}:
                 continue
             unit = family or versions.get(item["id"], [item["id"]])[0]
             # A template is one entry, unless someone looks into it or collected one of its files.
-            bundled = project and kind in BUNDLED and not project_id and not similar and not (collection and "project:" + project["id"] not in refs)
+            bundled = project and kind in BUNDLED and not project_id and not similar and not (collection and not refs & {"project:" + project["id"], "source:" + source["id"]})
             if bundled:
                 kind, unit = "Templates", "project:" + project["id"]
             if collection:
@@ -843,6 +848,8 @@ class Library:
                 matching_families.setdefault(family, []).append(result)
             elif in_set and not source_id:
                 matching_presets.setdefault(source["id"], []).append(result)
+            elif in_models and not source_id and not project_id and not similar:
+                matching_models.setdefault(source["id"], (pack, []))[1].append(result)
             elif item["id"] in versions:
                 shown[item["id"]] = {**result, "versions": len(versions[item["id"]])}
             else:
@@ -859,13 +866,24 @@ class Library:
         for key, presets in matching_presets.items():
             found += len(presets)
             # A pack is one entry while all of it matches. Otherwise the matching presets are what was asked for.
-            if len(presets) == preset_totals[key] and (not collection or "set:" + key in refs):
+            if len(presets) == preset_totals[key] and (not collection or refs & {"set:" + key, "source:" + key}):
                 sets += 1
                 matches.append({"id": "set:" + key, "name": every_source[key]["name"], "group": "Presets", "ext": "", "folder": "",
                                 **{field: presets[0][field] for field in ("source", "usage", "expires")},
                                 "set": describe_set(every_source[key], presets)})
             else:
                 matches.extend(presets)
+
+        for key, (pack, models) in matching_models.items():
+            found += len(models)
+            # The same rule as for presets. A single model is no pack.
+            if 1 < len(models) == model_totals[key] and (not collection or "source:" + key in refs):
+                sets += 1
+                matches.append({"id": "source:" + key, "name": every_source[key]["name"], "group": "3D", "ext": "", "folder": "",
+                                **{field: models[0][field] for field in ("source", "usage", "expires")},
+                                "models": describe_models(key, models, pack)})
+            else:
+                matches.extend(models)
 
         def order(item):
             loose_set = item["group"] == "Presets" and not source_id and not item.get("set")
@@ -875,7 +893,8 @@ class Library:
                     natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
                     natural(item["folder"]) if (source_id or project_id or loose_set) and not item.get("family") else [],
                     # Files that can only be listed would tear the gallery apart.
-                    item["group"] in {"Design", "3D", "Add-ons"} and not item["preview"] or item["group"] == "Templates" and "project" not in item,
+                    item["group"] == "3D" and "models" not in item,
+                    item["group"] in {"Design", "3D", "Add-ons"} and "models" not in item and not item["preview"] or item["group"] == "Templates" and "project" not in item,
                     natural(item.get("family", {}).get("name", item["name"])), item["id"])
         matches.sort(key=order)
         start = (page - 1) * PAGE_SIZE

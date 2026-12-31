@@ -56,3 +56,31 @@ class ModelsTest(LibraryCase):
         self.assertEqual(self.models.describe(alone)["parts"], [])
         with self.assertRaises(KeyError):
             self.models.describe(metal)
+
+    def test_an_archive_with_several_models_is_one_entry(self):
+        packed, _ = self.add_zip("Furniture.zip", {"chair.glb": "chair", "sofa.obj": "sofa", "sofa.mtl": "wood", "textures/wood.svg": "<svg/>", "render.svg": "<svg>1</svg>"})
+        self.add_zip("Lamp.zip", {"lamp.glb": "lamp"})
+        self.add(b"table", "Loose/table.glb")
+        self.add(b"bench", "Loose/bench.glb")
+        browse = lambda **query: self.library.browse({"group": ["3D"], **{name: [value] for name, value in query.items()}})
+        found = browse()
+        self.assertEqual([item["name"] for item in found["items"]], ["Furniture", "bench.glb", "lamp.glb", "table.glb"])
+        self.assertEqual((found["found"], found["sets"], found["groups"]["3D"]), (5, 1, 5))
+        by_name = {item["name"]: item["id"] for item in self.library.packs[packed]["members"]}
+        self.assertEqual(found["items"][0]["models"], {"id": packed, "count": 2, "covers": [by_name["render.svg"]]})
+        self.models.store(by_name["sofa.obj"], drawn())
+        self.assertEqual(browse()["items"][0]["models"]["covers"], [by_name["sofa.obj"]])
+        # The archive itself shows its models, and so does a search that only fits some of them.
+        self.assertEqual({item["name"] for item in browse(source=packed)["items"]}, {"chair.glb", "sofa.obj"})
+        self.assertEqual([item["name"] for item in browse(q="sofa")["items"]], ["sofa.obj"])
+
+    def test_a_pack_of_models_can_be_collected_and_put_in_the_trash(self):
+        packed, _ = self.add_zip("Furniture.zip", {"chair.glb": "chair", "sofa.glb": "sofa", "wood.svg": "<svg/>"})
+        entry = self.library.browse({"group": ["3D"]})["items"][0]
+        collection = self.library.add_collection({"name": "Room", "add": [entry["id"]]})
+        found = self.library.browse({"collection": [collection]})
+        self.assertEqual([item["name"] for item in found["items"]], ["wood.svg", "Furniture"])
+        chair = self.library.packs[packed]["members"][0]["id"]
+        self.assertEqual([entry["id"] for entry in self.library.detail(chair)["collections"]], [collection])
+        self.library.trash.move({"items": [entry["id"]]})
+        self.assertEqual(self.library.browse({})["items"], [])

@@ -121,6 +121,8 @@ export async function openModel(id: string): Promise<Model> {
     triangles += Math.floor((geometry.index?.count ?? geometry.attributes.position?.count ?? 0) / 3);
   }
   const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+  // Corners that are missing in the file have no position.
+  if (!size.toArray().every(Number.isFinite)) throw new Error("This file is damaged.");
   return { object, animations, facts: { triangles, vertices, materials: materials.size, animations: animations.length, size: [size.x, size.y, size.z] } };
 }
 

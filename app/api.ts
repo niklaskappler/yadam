@@ -54,7 +54,7 @@ export function countLabel(group: string, count: number) {
 }
 
 export function foundLabel(group: string, { found, sets }: Pick<Browse, "found" | "sets">) {
-  const packs = sets && group === "Presets" ? `${sets.toLocaleString("en")} ${sets === 1 ? "pack" : "packs"}, ` : "";
+  const packs = sets && ["Presets", "3D"].includes(group) ? `${sets.toLocaleString("en")} ${sets === 1 ? "pack" : "packs"}, ` : "";
   return packs + countLabel(group, found);
 }
 

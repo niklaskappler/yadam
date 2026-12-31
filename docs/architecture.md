@@ -44,6 +44,7 @@ Earlier versions stored originals in `Files/` and copies in `Assets/<Type>/`. Bo
 | Member | A file inside an archive. Its ID is `<sha256>~<index>`, the position in the archive. |
 | Source | Where assets came from: an archive, or `folder:<name>` for loose files from one folder. |
 | Pack of presets | All presets of one source, shown as one entry. Collections refer to it as `set:<source>`. |
+| Pack of models | All 3D models of one archive, shown as one entry. Collections refer to it as `source:<source>`. |
 | Template | A website template: the topmost folder with a start page, and everything below it. Collections refer to it as `project:<ID of the start page>`. |
 | Family | Fonts with the same family name from any source. Collections refer to it as `family:<key>`. |
 

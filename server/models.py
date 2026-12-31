@@ -3,15 +3,19 @@
 from base64 import b64decode
 from contextlib import suppress
 from math import isfinite
+import re
 
 from .background import Findings
 from .files import write_bytes
+from .trash import is_hidden
 
 SHOWN = {"glb", "gltf", "obj", "fbx", "stl", "ply", "3mf", "dae", "usdz", "usd", "usda", "usdc", "3ds"}
 # Larger ones open when someone asks for them, but are not drawn in the background.
 MAX_SIZE = 60 * 1024 * 1024
 MAX_PICTURE = 2 * 1024 * 1024
 MAX_PARTS = 5000
+MAX_COVERS = 4
+PICTURE = re.compile(r"(preview|render|screenshot|thumb|cover)", re.I)
 # Materials, geometry and textures that models keep in files of their own.
 PARTS = {"mtl", "bin", "jpg", "jpeg", "png", "webp", "gif", "bmp", "tga", "dds", "tif", "tiff", "avif", "usd", "usda", "usdc"}
 COUNTS = ("triangles", "vertices", "materials", "animations")
@@ -80,3 +84,11 @@ class Models(Findings):
         parts = [{"path": path, "id": part["id"], "preview": part["preview"]} for path, part in files
                  if part["ext"] in PARTS and part["id"] != asset_id and not part.get("locked")]
         return {"id": asset_id, "ext": item["ext"], "path": own, "size": item["size"], "parts": parts[:MAX_PARTS]}
+
+
+def describe_models(source_id, models, pack):
+    """The card of an archive with several models. Without drawn ones, a picture of the author stands for all."""
+    covers = [model["id"] for model in models if model.get("drawn")][:MAX_COVERS]
+    covers = covers or [item["id"] for item in pack["members"] if item["preview"] == "image" and not item.get("locked") and not is_hidden(pack, item["id"])
+                        and PICTURE.search(item["name"])][:1]
+    return {"id": source_id, "count": len(models), "covers": covers}

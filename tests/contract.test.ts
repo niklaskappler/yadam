@@ -95,6 +95,7 @@ test("the archive service answers what app/types.ts describes", async (context) 
   const undrawn = await upload("Chair/seat.stl", "solid");
   await upload("Chair/chair.mtl", "newmtl wood");
   await call("models/" + model.id, { method: "PUT", body: JSON.stringify({ triangles: 1, vertices: 3, materials: 1, animations: 0, size: [1, 1, 0], thumbnail: Buffer.from("RIFF").toString("base64") }) });
+  await upload("Furniture.zip", zip({ "chair.stl": "chair", "sofa.stl": "sofa", "preview.svg": "<svg/>" }));
   const start = await upload("Sites/Shop/index.html", "<h1>Shop</h1>");
   await upload("Sites/Shop/style.css", "h1 {}");
   const all = await call("assets") as Browse;

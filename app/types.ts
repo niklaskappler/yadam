@@ -153,6 +153,7 @@ export interface FileItem extends FileBase, Listed {
   family?: undefined;
   set?: undefined;
   project?: undefined;
+  models?: undefined;
 }
 
 export interface FontItem extends Omit<FileItem, "family"> {
@@ -167,8 +168,30 @@ export interface PackItem extends Listed {
   ext: "";
   folder: "";
   set: PresetSet;
+  models?: undefined;
   family?: undefined;
   project?: undefined;
+}
+
+/** All 3D models of one archive, shown as one entry. */
+export interface ModelsItem extends Listed {
+  id: string;
+  name: string;
+  group: "3D";
+  ext: "";
+  folder: "";
+  models: ModelPack;
+  family?: undefined;
+  set?: undefined;
+  project?: undefined;
+}
+
+export interface ModelPack {
+  /** The ID of the source. */
+  id: string;
+  count: number;
+  /** The IDs of up to four pictures. */
+  covers: string[];
 }
 
 /** All pages, styles and images of a website template, shown as one entry. */
@@ -179,6 +202,7 @@ export interface ProjectItem extends Listed {
   ext: "";
   folder: "";
   project: Project;
+  models?: undefined;
   family?: undefined;
   set?: undefined;
 }
@@ -192,7 +216,7 @@ export interface Project {
   cover: string;
 }
 
-export type Item = FileItem | FontItem | PackItem | ProjectItem;
+export type Item = FileItem | FontItem | PackItem | ProjectItem | ModelsItem;
 
 export interface Browse {
   items: Item[];

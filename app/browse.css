@@ -142,3 +142,6 @@
 .project-foot p { flex: 1; min-width: 0; }
 .project-foot p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-foot p span { color: var(--muted); }
+.models-cover img { min-width: 0; min-height: 0; object-fit: contain; object-position: center; }
+.models-cover:is([data-count="2"], [data-count="3"], [data-count="4"]) { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: 2px; }
+.models-cover:is([data-count="3"], [data-count="4"]) { grid-template-rows: repeat(2, minmax(0, 1fr)); }

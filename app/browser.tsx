@@ -8,7 +8,7 @@ import { AssetDialog } from "./asset-dialog";
 import { favorites, SelectButton, SelectionBar } from "./collections";
 import { PackCard, packUrl } from "./preset-pack";
 import { usePaged } from "./paged";
-import { ProjectCard } from "./project-card";
+import { ModelsCard, ProjectCard } from "./project-card";
 import { type Reference, usePresetReference } from "./preset-preview";
 import { PresetBar, PresetTile } from "./preset-tile";
 import { SaveSearch } from "./saved-searches";
@@ -21,7 +21,7 @@ import { FileLine, MediaTile } from "./tiles";
 import type { Browse, Color, FileItem, Group, Item, Source, Restrictions, SoundFacet, SourceLink, Usage } from "./types";
 import { useWorkspace } from "./workspace-state";
 
-type Kind = "font" | "pack" | "project" | "preset" | "media" | "sound" | "file";
+type Kind = "font" | "pack" | "project" | "models" | "preset" | "media" | "sound" | "file";
 type Filters = Partial<Record<string, string>>;
 type LinkTo = (changes: Filters) => string;
 type Open = (item: FileItem) => void;
@@ -39,11 +39,12 @@ const kindOf = (item: Item): Kind => {
   if (item.family) return "font";
   if (item.set) return "pack";
   if (item.project) return "project";
+  if (item.models) return "models";
   if (isPreset(item)) return "preset";
   if (["Images", "Vectors", "Design", "3D", "Video", "Add-ons"].includes(item.group) && ["image", "video", "model"].includes(item.preview)) return "media";
   return item.group === "Audio" ? "sound" : "file";
 };
-const listClass = { font: "font-cards", pack: "pack-grid", project: "project-grid", preset: "preset-grid", media: "media-grid", sound: "sound-lines", file: "file-lines" };
+const listClass = { font: "font-cards", pack: "pack-grid", project: "project-grid", models: "project-grid", preset: "preset-grid", media: "media-grid", sound: "sound-lines", file: "file-lines" };
 
 export function Browser() {
   const query = useSearchParams().toString();
@@ -130,6 +131,7 @@ function Section({ section, view, onOpen, reference = null, bar }: { section: Se
       if (item.family) return compact ? <FontLine key={item.id} item={item} /> : <FontCard key={item.id} item={item} />;
       if (item.set) return <PackCard key={item.id} item={item} reference={reference} />;
       if (item.project) return <ProjectCard key={item.id} item={item} />;
+      if (item.models) return <ModelsCard key={item.id} item={item} />;
       if (kind === "preset") return <PresetTile key={item.id} item={item} reference={reference} />;
       if (kind === "media") return <MediaTile key={item.id} item={item} onOpen={() => onOpen(item)} />;
       if (kind === "sound") return <SoundLine key={item.id} item={item} others={sounds} />;
@@ -172,7 +174,8 @@ function SourceHeading({ source, count, whole, onSaved }: { source: Source | nul
   const isPack = whole && Boolean(source.groups.Presets) && (source.original || source.id.startsWith("folder:"));
   return <header className="source-heading">
     <div className="title-row"><h1>{parts.map((part, index) => <span key={index}>{part}{index < parts.length - 1 && <i>/</i>}<wbr /></span>)}</h1>
-      <p>{count}</p>{isPack && <SelectButton item={{ set: source }} name={`all presets of ${source.name}`} />}</div>
+      <p>{count}</p>{isPack && <SelectButton item={{ set: source }} name={`all presets of ${source.name}`} />}
+      {whole && !isPack && source.original && (source.groups["3D"] ?? 0) > 1 && <SelectButton item={{ id: "source:" + source.id }} name={`everything in ${source.name}`} />}</div>
     {source.warning && <p role="status">{source.warning}</p>}
     <dl>
       <div><dt>Rights</dt><dd><RightsLabel {...source.rights} />
