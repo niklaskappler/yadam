@@ -43,7 +43,7 @@ ADD_ONS = {
     "Swatches": "aco ase",
 }
 APP_OF = {ext: app for app, extensions in {**APPS, **ADD_ONS}.items() for ext in extensions.split()}
-MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video", "Audio", "Add-ons")
+MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video", "Audio", "Add-ons", "Templates")
 GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}
 TYPES = {ext: group for group, extensions in FORMATS.items() for ext in extensions.split()}
 PREVIEWS = {

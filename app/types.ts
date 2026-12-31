@@ -1,7 +1,7 @@
 // What the archive service answers. tests/contract.test.ts compares these types with real responses.
 
-export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "3D" | "Video" | "Audio" | "Add-ons";
-export type Group = MainGroup | "Adobe" | "Documents" | "Links" | "Templates" | "Archives" | "Other";
+export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "3D" | "Video" | "Audio" | "Add-ons" | "Templates";
+export type Group = MainGroup | "Adobe" | "Documents" | "Links" | "Archives" | "Other";
 export type Preview = "" | "image" | "video" | "model" | "audio" | "font" | "pdf";
 export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
 export type Counts = Partial<Record<Group, number>>;
@@ -152,6 +152,7 @@ export interface FileItem extends FileBase, Listed {
   fontKey?: string;
   family?: undefined;
   set?: undefined;
+  project?: undefined;
 }
 
 export interface FontItem extends Omit<FileItem, "family"> {
@@ -167,9 +168,31 @@ export interface PackItem extends Listed {
   folder: "";
   set: PresetSet;
   family?: undefined;
+  project?: undefined;
 }
 
-export type Item = FileItem | FontItem | PackItem;
+/** All pages, styles and images of a website template, shown as one entry. */
+export interface ProjectItem extends Listed {
+  id: string;
+  name: string;
+  group: "Templates";
+  ext: "";
+  folder: "";
+  project: Project;
+  family?: undefined;
+  set?: undefined;
+}
+
+export interface Project {
+  /** The ID of its start page. */
+  id: string;
+  files: number;
+  pages: number;
+  /** The ID of a picture that shows the template, or empty. */
+  cover: string;
+}
+
+export type Item = FileItem | FontItem | PackItem | ProjectItem;
 
 export interface Browse {
   items: Item[];
@@ -188,6 +211,8 @@ export interface Browse {
   apps: Record<string, number>;
   colors: Partial<Record<Color, number>>;
   sounds: Record<SoundFacet, Record<string, number>>;
+  /** The template whose files are listed. */
+  project: { id: string; name: string; source: SourceLink } | null;
   /** The picture that the results are similar to. */
   similar: { id: string; name: string } | null;
   cameras: Record<string, number>;
@@ -427,7 +452,7 @@ export interface AssetDetail extends FileBase {
   collections: { id: string; name: string }[];
   archivePath: string;
   /** An image or PDF with the same name, to show for a file without a preview. */
-  companion: string;
+  companion: { id: string; preview: Preview } | null;
   /** The newest first. Empty if there is only one. */
   versions: Version[];
   /** The share of each main color, from 0 to 1. Empty until the picture was looked at. */

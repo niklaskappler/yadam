@@ -18,7 +18,7 @@ class LayoutTest(LibraryCase):
 
     def test_an_archive_goes_by_what_it_mostly_contains(self):
         def kind(**groups):
-            return kind_of({"root": {"group": "Archives"}, "members": [{"group": group} for group, count in groups.items() for _ in range(count)]})
+            return kind_of({"root": {"group": "Archives"}, "members": [{"group": group, "name": "a"} for group, count in groups.items() for _ in range(count)]})
         self.assertEqual(kind(Presets=83, Images=178, Documents=10), "Presets")
         self.assertEqual(kind(Fonts=2, Images=500), "Images")
         self.assertEqual((kind(Documents=3), kind(), kind(Unknown=1)), ("Documents", "Archives", "Other"))

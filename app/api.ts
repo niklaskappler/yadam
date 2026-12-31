@@ -1,6 +1,6 @@
 import type { Browse, Counts, FontFamily, Group, MainGroup, PresetFile, Usage } from "./types";
 
-export const mainGroups: MainGroup[] = ["Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video", "Audio", "Add-ons"];
+export const mainGroups: MainGroup[] = ["Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video", "Audio", "Add-ons", "Templates"];
 export const usages: Record<Usage, string> = {
   "": "Not reviewed",
   commercial: "Commercial use",
@@ -47,7 +47,7 @@ export function sizeLabel(size: number) {
 }
 
 const units: Partial<Record<string, [one: string, many: string]>> = { Fonts: ["family", "families"], Presets: ["preset", "presets"], Images: ["image", "images"],
-  Vectors: ["vector", "vectors"], Design: ["design file", "design files"], "3D": ["3D model", "3D models"], "Add-ons": ["add-on", "add-ons"], Video: ["video", "videos"], Audio: ["sound", "sounds"], Files: ["file", "files"], Entries: ["entry", "entries"], Originals: ["original", "originals"], Versions: ["version", "versions"], Other: ["other file", "other files"] };
+  Vectors: ["vector", "vectors"], Design: ["design file", "design files"], "3D": ["3D model", "3D models"], "Add-ons": ["add-on", "add-ons"], Video: ["video", "videos"], Audio: ["sound", "sounds"], Templates: ["template", "templates"], Pages: ["page", "pages"], Files: ["file", "files"], Entries: ["entry", "entries"], Originals: ["original", "originals"], Versions: ["version", "versions"], Other: ["other file", "other files"] };
 export function countLabel(group: string, count: number) {
   const [one, many] = units[group] ?? ["asset", "assets"];
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
@@ -75,13 +75,14 @@ export const isPreset = (item: Omit<PresetFile, "size">) => !item.locked && (ite
 export const displayName = (item: Pick<PresetFile, "name" | "ext">) => ["xmp", "lrtemplate", "cube", "3dl"].includes(item.ext)
   ? item.name.replace(/\.(xmp|lrtemplate|cube|3dl)$/i, "").replaceAll("_", " ") : item.name;
 
-/** Anything that can be collected: an asset, a font family or a whole pack. */
+/** Anything that can be collected: an asset, a font family, a whole pack or a template. */
 export interface Selectable {
   id?: string;
   family?: Pick<FontFamily, "key">;
   set?: { id: string };
+  project?: { id: string };
 }
-export const selectionRef = (item: Selectable) => item.family ? "family:" + item.family.key : item.set ? "set:" + item.set.id : item.id ?? "";
+export const selectionRef = (item: Selectable) => item.family ? "family:" + item.family.key : item.set ? "set:" + item.set.id : item.project ? "project:" + item.project.id : item.id ?? "";
 
 export const dateLabel = (date: string) => date && new Date(date).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
 

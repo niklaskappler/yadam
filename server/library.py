@@ -31,6 +31,7 @@ from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
 from .reminders import expiring, restrictions
 from .searches import Searches
+from .projects import BUNDLED, find_projects, project_of, shared_folder
 from .selection import refs_of
 from .sounds import CATEGORIES, FACETS, Sounds
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
@@ -417,9 +418,11 @@ class Library:
                 self.prepare_contents(key, pack)
             except (OSError, ValueError, BadZipFile) as error:
                 print(f"Could not read {pack['root']['name']}: {error}", flush=True)
-            # Types that became known since then have no copy yet.
-            missing = any(item["group"] in {"Design", "3D", "Add-ons"} and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])
-                          and item["id"] not in pack.get("extracted", {}) for item in pack["members"])
+            # Types that became known since then have no copy yet, and the files of templates were sorted by type.
+            projects = find_projects(pack["members"])
+            missing = any((item["group"] in {"Design", "3D", "Add-ons"} or item["id"] in projects) and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])
+                          and (item["id"] not in pack.get("extracted", {}) or item["id"] in projects and not pack["extracted"][item["id"]].startswith("Templates/"))
+                          for item in pack["members"])
             if not pack["members"] or ("extracted" in pack and not missing):
                 continue
             original = self.original(key, pack)
@@ -442,11 +445,13 @@ class Library:
                 pack = self.packs[key]
                 shared = {path for other, value in self.packs.items() if other != key
                           for path in value.get("extracted", {}).values()}
+            projects = find_projects(pack["members"])
             wanted = [item for item in pack["members"]
-                      if item["group"] in EXTRACTED and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])]
+                      if (item["group"] in EXTRACTED or item["id"] in projects) and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])]
             if not wanted and not pack.get("extracted"):
                 return
             folders = tidy_folders(pack["members"])
+            wrapper = shared_folder(pack["members"]) if projects else 0
             before = pack.get("extracted", {})
             after = {}
             missing = sum(item["size"] for item in wanted if item["id"] not in before)
@@ -455,11 +460,16 @@ class Library:
             with (self.contents(key, pack) if wanted else nullcontext()) as archive:
                 entries = archive.infolist() if archive else []
                 for item in wanted:
-                    if item["group"] == "Fonts":
+                    kind = item["group"]
+                    if item["id"] in projects:
+                        # A template only works while its files are where its pages expect them.
+                        kind = "Templates"
+                        place = [safe_name(pack["name"]), *map(safe_part, PurePosixPath(item["path"]).parent.parts[wrapper:])]
+                    elif kind == "Fonts":
                         place = [safe_part(item["fontFamily"])]
                     else:
                         place = [safe_name(pack["name"]), *map(safe_part, filter(None, folders[item["id"]].split("/")))]
-                    desired = self.archive.joinpath(item["group"], UNPACKED, *place, safe_part(item["name"]))
+                    desired = self.archive.joinpath(kind, UNPACKED, *place, safe_part(item["name"]))
                     old = self.archive / before[item["id"]] if item["id"] in before else None
                     if old == desired and old.is_file():
                         after[item["id"]] = before[item["id"]]
@@ -563,6 +573,7 @@ class Library:
             grouped.setdefault(source_id, []).extend((key, pack, item) for item in items)
         result = []
         for source_id, rows in grouped.items():
+            sources[source_id]["projects"] = find_projects([item for _, _, item in rows])
             folders = tidy_folders([item for _, _, item in rows])
             group_flat_presets([item for _, _, item in rows if item["group"] == "Presets"], folders)
             for key, pack, item in rows:
@@ -607,15 +618,12 @@ class Library:
 
     def detail(self, asset_id):
         key, pack, item = self.get(asset_id)
-        members = pack["members"]
-        companion = next((candidate["id"] for candidate in members
-                          if candidate["preview"] in {"image", "pdf"} and candidate["id"] != asset_id
-                          and candidate["path"].rsplit(".", 1)[0] == item["path"].rsplit(".", 1)[0]), "")
         _, rows = self.entries()
         versions = self.versions.find(rows).get(asset_id, [])
         by_id = {row["id"]: (owner, row) for _, _, owner, row, _ in rows if row["id"] in versions}
         source_id, folder = next(((source["id"], folder) for source, _, _, row, folder in rows
                                   if row["id"] == asset_id), (key, ""))
+        companion = None if item["preview"] else self.companion(item, [row for source, _, _, row, _ in rows if source["id"] == source_id])
         family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
         refs = {asset_id, *(["family:" + family] if family else []),
                 *(["set:" + source_id] if item["group"] == "Presets" else [])}
@@ -631,6 +639,18 @@ class Library:
                 **({"model": self.models.facts(asset_id)} if item["preview"] == "model" else {}),
                 "versions": [{**{field: by_id[version][1][field] for field in ("id", "name", "ext", "group", "size", "preview", "locked", "pdf", "pages") if field in by_id[version][1]},
                               "added": by_id[version][0].get("added", "")} for version in versions]}
+
+    @staticmethod
+    def companion(item, others):
+        """A picture or video that shows what is in a file, for files that cannot be shown themselves."""
+        own = next((PurePosixPath(other["path"]) for other in others if other["id"] == item["id"]), PurePosixPath(item["path"]))
+        shown = [(PurePosixPath(other["path"]), other) for other in others if other["preview"] in {"image", "pdf", "video"} and not other.get("locked")]
+        found = next((other for path, other in shown if path.with_suffix("") == own.with_suffix("")), None)
+        if not found and item["group"] == "Adobe":
+            # Templates for After Effects and Premiere often come with one preview for the whole pack.
+            near = [(-len(path.parent.parts), other) for path, other in shown if other["name"].casefold().startswith("preview") and own.is_relative_to(path.parent)]
+            found = min(near, key=lambda entry: entry[0])[1] if near else None
+        return found and {"id": found["id"], "preview": found["preview"]}
 
     def font_family(self, key):
         with self.lock:
@@ -655,6 +675,8 @@ class Library:
             kind = item["group"]
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
             unit = family or versions.get(item["id"], [item["id"]])[0]
+            if kind in BUNDLED and (project := project_of(source, item)):
+                kind, unit = "Templates", "project:" + project["id"]
             counts[source["id"]].setdefault(kind, set()).add(unit)
             groups.setdefault(kind, set()).add(unit)
             packs.setdefault(source["id"], pack)
@@ -707,6 +729,8 @@ class Library:
         search = param("q").casefold().split()
         group, source_id, folder, tag, usage, app, camera, year, color, similar = (
             param(name) for name in ("group", "source", "folder", "tag", "usage", "app", "camera", "year", "color", "similar"))
+        project_id = param("project")
+        inside = {}
         likeness = self.pictures.similar(similar) if similar else {}
         example = self.get(similar)[2] if similar else None
         try:
@@ -728,6 +752,7 @@ class Library:
         matching_families = {}
         preset_totals = {}
         matching_presets = {}
+        matching_projects = {}
         groups, sources, folders, tags, usages, apps, cameras, years, colors = {}, {}, {}, {}, {}, {}, {}, {}, {}
         chosen_sound = {facet: value for facet in FACETS if (value := param(facet))}
         sounds = {facet: {} for facet in FACETS}
@@ -739,14 +764,24 @@ class Library:
                 continue
             if similar and item["id"] not in likeness:
                 continue
+            project = project_of(source, item)
+            if project_id:
+                if not project or project["id"] != project_id:
+                    continue
+                inside = {"id": project_id, "name": project["name"] or source["name"], "source": {field: source[field] for field in ("id", "name", "single")}}
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
             kind = item["group"]
             in_set = kind == "Presets" and not source["single"]
             if in_set:
                 preset_totals[source["id"]] = preset_totals.get(source["id"], 0) + 1
-            if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else ""}:
+            if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else "",
+                                              "project:" + project["id"] if project else ""}:
                 continue
             unit = family or versions.get(item["id"], [item["id"]])[0]
+            # A template is one entry, unless someone looks into it or collected one of its files.
+            bundled = project and kind in BUNDLED and not project_id and not similar and not (collection and "project:" + project["id"] not in refs)
+            if bundled:
+                kind, unit = "Templates", "project:" + project["id"]
             if collection:
                 rights.append((pack.get("rights", {}).get("usage", ""), pack.get("rights", {}).get("expires", "")))
             photo = item.get("photo", {})
@@ -788,13 +823,13 @@ class Library:
                         sounds[facet].setdefault(name, set()).add(unit)
             if missed:
                 continue
-            own_colors = self.pictures.colors(item["id"])
+            own_colors = {} if bundled else self.pictures.colors(item["id"])
             for name in own_colors:
                 colors.setdefault(name, set()).add(unit)
             if color and color not in own_colors:
                 continue
             sources.setdefault((source["name"], source["id"]), set()).add(unit)
-            for path in ([place] if family else parents(place)):
+            for path in ([] if bundled else [place] if family else parents(place)):
                 folders.setdefault(path, set()).add(unit)
             for name in own_tags:
                 tags.setdefault(name, set()).add(unit)
@@ -802,7 +837,9 @@ class Library:
                 continue
             if tag and tag not in own_tags:
                 continue
-            if family:
+            if bundled:
+                matching_projects.setdefault(unit, (project, result))
+            elif family:
                 matching_families.setdefault(family, []).append(result)
             elif in_set and not source_id:
                 matching_presets.setdefault(source["id"], []).append(result)
@@ -814,6 +851,9 @@ class Library:
             matches.append(describe_family(family, families[family], candidates))
         # The newest version that matches stands for the others.
         matches.extend(result for asset_id, result in shown.items() if next(version for version in versions[asset_id] if version in shown) == asset_id)
+        matches.extend({"id": unit, "name": project["name"] or result["source"]["name"], "group": "Templates", "ext": "", "folder": "",
+                        **{field: result[field] for field in ("source", "usage", "expires")},
+                        "project": {field: project[field] for field in ("id", "files", "pages", "cover")}} for unit, (project, result) in matching_projects.items())
         found = len(matches)
         sets = 0
         for key, presets in matching_presets.items():
@@ -833,9 +873,9 @@ class Library:
             rank = likeness.get(item["id"], 0) if similar else -self.pictures.colors(item["id"]).get(color, 0) if color else 0
             return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), rank, loose_set and 1 + item["source"]["single"],
                     natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
-                    natural(item["folder"]) if (source_id or loose_set) and not item.get("family") else [],
+                    natural(item["folder"]) if (source_id or project_id or loose_set) and not item.get("family") else [],
                     # Files that can only be listed would tear the gallery apart.
-                    item["group"] in {"Design", "3D", "Add-ons"} and not item["preview"],
+                    item["group"] in {"Design", "3D", "Add-ons"} and not item["preview"] or item["group"] == "Templates" and "project" not in item,
                     natural(item.get("family", {}).get("name", item["name"])), item["id"])
         matches.sort(key=order)
         start = (page - 1) * PAGE_SIZE
@@ -851,6 +891,7 @@ class Library:
                 "apps": {name: len(units) for name, units in sorted(apps.items())},
                 "colors": {name: len(colors[name]) for name in COLORS if name in colors},
                 "sounds": {facet: {name: len(units[name]) for name in self.sounds.order(facet, units)} for facet, units in sounds.items()},
+                "project": inside or None,
                 "similar": example and {"id": similar, "name": example["name"]},
                 "cameras": {name: len(units) for name, units in sorted(cameras.items(), key=lambda entry: entry[0].casefold())},
                 "years": {name: len(units) for name, units in sorted(years.items(), reverse=True)},

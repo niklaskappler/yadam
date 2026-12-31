@@ -8,6 +8,7 @@ import { AssetDialog } from "./asset-dialog";
 import { favorites, SelectButton, SelectionBar } from "./collections";
 import { PackCard, packUrl } from "./preset-pack";
 import { usePaged } from "./paged";
+import { ProjectCard } from "./project-card";
 import { type Reference, usePresetReference } from "./preset-preview";
 import { PresetBar, PresetTile } from "./preset-tile";
 import { SaveSearch } from "./saved-searches";
@@ -20,7 +21,7 @@ import { FileLine, MediaTile } from "./tiles";
 import type { Browse, Color, FileItem, Group, Item, Source, Restrictions, SoundFacet, SourceLink, Usage } from "./types";
 import { useWorkspace } from "./workspace-state";
 
-type Kind = "font" | "pack" | "preset" | "media" | "sound" | "file";
+type Kind = "font" | "pack" | "project" | "preset" | "media" | "sound" | "file";
 type Filters = Partial<Record<string, string>>;
 type LinkTo = (changes: Filters) => string;
 type Open = (item: FileItem) => void;
@@ -37,11 +38,12 @@ interface SectionData {
 const kindOf = (item: Item): Kind => {
   if (item.family) return "font";
   if (item.set) return "pack";
+  if (item.project) return "project";
   if (isPreset(item)) return "preset";
   if (["Images", "Vectors", "Design", "3D", "Video", "Add-ons"].includes(item.group) && ["image", "video", "model"].includes(item.preview)) return "media";
   return item.group === "Audio" ? "sound" : "file";
 };
-const listClass = { font: "font-cards", pack: "pack-grid", preset: "preset-grid", media: "media-grid", sound: "sound-lines", file: "file-lines" };
+const listClass = { font: "font-cards", pack: "pack-grid", project: "project-grid", preset: "preset-grid", media: "media-grid", sound: "sound-lines", file: "file-lines" };
 
 export function Browser() {
   const query = useSearchParams().toString();
@@ -79,7 +81,7 @@ function Results({ query }: { query: string }) {
       {data.matches === 0 && <section className="no-results"><p className="display">Nothing found.</p>
         <p>{filters.collection && data.collection?.count === 0 ? "Select assets with + while browsing, then add them to this collection." : filters.similar ? "No other picture has similar colors in similar places." : "Try another word or remove a filter."}</p>
         {filters.q && <Link className="button" href={link({ q: "" })}>Clear search</Link>}</section>}
-      <Sections items={data.items} view={view} showGroup={!only} showFolder={Boolean(filters.source)} onOpen={setOpened} />
+      <Sections items={data.items} view={view} showGroup={!only} showFolder={Boolean(filters.source || filters.project)} onOpen={setOpened} />
       {data.page < data.pages && <p ref={sentinel} className="loading-more">Loading more…</p>}
     </div>
     {opened && <AssetDialog item={opened} onClose={() => setOpened(null)} onMove={move} />}
@@ -127,6 +129,7 @@ function Section({ section, view, onOpen, reference = null, bar }: { section: Se
     <ul className={compact ? "font-lines" : listClass[kind]}>{items.map((item) => {
       if (item.family) return compact ? <FontLine key={item.id} item={item} /> : <FontCard key={item.id} item={item} />;
       if (item.set) return <PackCard key={item.id} item={item} reference={reference} />;
+      if (item.project) return <ProjectCard key={item.id} item={item} />;
       if (kind === "preset") return <PresetTile key={item.id} item={item} reference={reference} />;
       if (kind === "media") return <MediaTile key={item.id} item={item} onOpen={() => onOpen(item)} />;
       if (kind === "sound") return <SoundLine key={item.id} item={item} others={sounds} />;
@@ -146,9 +149,17 @@ function Heading({ filters, data, onSaved }: { filters: Filters; data: Browse; o
   }, [filters.source, revision]);
   const count = foundLabel(filters.group ?? "Everything", data);
   if (filters.source) return <SourceHeading source={source} count={count} whole={!filters.folder} onSaved={onSaved} />;
+  if (data.project) return <ProjectHeading project={data.project} count={count} />;
   if (data.similar) return <header className="title-row"><h1>Like {data.similar.name}</h1><p>{count}</p></header>;
   if (data.collection) return <CollectionHeading key={data.collection.id + data.collection.name} collection={data.collection} count={count} onSaved={onSaved} />;
   return <header className="title-row"><h1>{filters.group === "Files" ? "Other files" : filters.group ?? (filters.q ? `“${filters.q}”` : "Everything")}</h1><p>{count}</p></header>;
+}
+
+function ProjectHeading({ project, count }: { project: NonNullable<Browse["project"]>; count: string }) {
+  return <header className="source-heading">
+    <div className="title-row"><h1>{project.name}</h1><p>{count}</p><SelectButton item={{ project }} name={project.name} /></div>
+    <dl><div><dt>Source</dt><dd><Link href={browseUrl({ source: project.source.id })}>{project.source.name}</Link></dd></div></dl>
+  </header>;
 }
 
 function SourceHeading({ source, count, whole, onSaved }: { source: Source | null; count: string; whole: boolean; onSaved: () => void }) {
@@ -252,11 +263,11 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
     return !parent || inside === parent || inside.startsWith(parent + "/");
   }).map(({ path, count }) => ({ value: path, label: path.split("/").at(-1) ?? "", count, depth: path.split("/").length - 1 }));
   return <nav className="index" aria-label="Filters">
-    {(filters.source || filters.collection || filters.q || filters.similar) && <Facet title="Type" entries={types} current={filters.group}
+    {(filters.source || filters.collection || filters.project || filters.q || filters.similar) && <Facet title="Type" entries={types} current={filters.group}
       href={(group) => link({ group, folder: "", tag: "", app: "", camera: "", year: "", color: "", ...Object.fromEntries(soundFacets.map((facet) => [facet, ""])) })} />}
     {(filters.group === "Design" || filters.group === "Add-ons") && <Facet title={filters.group === "Design" ? "App" : "Kind"} entries={Object.entries(data.apps).map(([value, count]) => ({ value, label: value, count }))} current={filters.app}
       href={(app) => link({ app })} />}
-    {filters.source && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
+    {(filters.source || filters.project) && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
     {filters.group === "Audio" && soundFacets.map((facet) => <Facet key={facet} title={facetTitles[facet]} current={filters[facet]} href={(value) => link({ [facet]: value })}
       entries={Object.entries(data.sounds[facet]).map(([value, count]) => ({ value, label: value, count }))} />)}
     {!filters.source && <Facet title="Source" entries={data.sources.map(({ id, name, count }) => ({ value: id, label: name, count }))}

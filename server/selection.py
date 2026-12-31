@@ -1,9 +1,10 @@
-"""Work on many assets at once. A selection can name assets, font families, preset packs and whole sources."""
+"""Work on many assets at once. A selection can name assets, font families, preset packs, templates and whole sources."""
 
 from datetime import date
 
 from .fields import strings, text, web_address
 from .fonts import family_key
+from .projects import project_of
 from .sources import USAGES
 
 RIGHTS = ("usage", "license", "holder", "url", "expires")
@@ -16,6 +17,8 @@ def refs_of(source, item):
         refs.add("family:" + family_key(item["fontFamily"]))
     if item["group"] == "Presets" and not source["single"]:
         refs.add("set:" + source["id"])
+    if project := project_of(source, item):
+        refs.add("project:" + project["id"])
     return refs
 
 

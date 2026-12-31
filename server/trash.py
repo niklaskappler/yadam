@@ -132,7 +132,8 @@ class Trash:
             shutil.rmtree(library.directory(key))
             del library.packs[key]
             library.duplicates.forget(key)
-            gone = {key, "set:" + key, *(member["id"] for member in pack["members"])}
+            members = [key, *(member["id"] for member in pack["members"])]
+            gone = {"set:" + key, *members, *("project:" + member for member in members)}
             if any(gone & set(entry["items"]) for entry in library.collections.values()):
                 library.save_collections({name: {**entry, "items": [item for item in entry["items"] if item not in gone]}
                                           for name, entry in library.collections.items()})

@@ -64,7 +64,8 @@ function Stage({ item }: { item: AssetDetail }) {
   if (item.preview === "video") return <video key={item.id} src={url} controls />;
   if (item.preview === "audio") return <p><Link href={soundUrl(item.id)}>Open this sound</Link></p>;
   if (readable.has(item.ext) && item.size < 512 * 1024) return <TextPreview item={item} />;
-  if (item.companion) return <ZoomImage key={item.id} src={"/api/preview/" + item.companion} alt={`Companion preview of ${item.name}`} />;
+  if (item.companion?.preview === "video") return <video key={item.id} src={"/api/preview/" + item.companion.id} controls aria-label={`Preview of ${item.name}`} />;
+  if (item.companion) return <ZoomImage key={item.id} src={"/api/preview/" + item.companion.id} alt={`Companion preview of ${item.name}`} />;
   if (item.group === "Design") return <p>This file has no preview inside. Download it to open it in its app.</p>;
   if (item.group === "3D") return <p>Browsers cannot show {item.ext.toUpperCase()} files. Add an export as GLB or FBX to see the model here.</p>;
   return <p>No browser preview for {item.ext ? item.ext.toUpperCase() : "this"} files</p>;

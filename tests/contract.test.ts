@@ -95,6 +95,8 @@ test("the archive service answers what app/types.ts describes", async (context) 
   const undrawn = await upload("Chair/seat.stl", "solid");
   await upload("Chair/chair.mtl", "newmtl wood");
   await call("models/" + model.id, { method: "PUT", body: JSON.stringify({ triangles: 1, vertices: 3, materials: 1, animations: 0, size: [1, 1, 0], thumbnail: Buffer.from("RIFF").toString("base64") }) });
+  const start = await upload("Sites/Shop/index.html", "<h1>Shop</h1>");
+  await upload("Sites/Shop/style.css", "h1 {}");
   const all = await call("assets") as Browse;
   const font = all.items.find((item) => item.family);
   assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
@@ -105,6 +107,7 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["Browse", all],
     ["Browse", await call("assets?source=" + pack.id)],
     ["Browse", await call("assets?collection=" + collection)],
+    ["Browse", await call("assets?project=" + start.id)],
     ["AssetDetail", await call("assets/" + family.id)],
     ["AssetDetail", await call("assets/" + loose.id)],
     ["AssetDetail", await call("assets/" + gif.id)],

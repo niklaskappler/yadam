@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 from threading import Lock, Thread
 
 from .formats import FORMATS, GROUP_ORDER, MAIN_GROUPS
+from .projects import find_projects
 
 KINDS = (*FORMATS, "Other")
 RAW, UNPACKED = "raw", "unpacked"
@@ -16,6 +17,9 @@ WEIGHT = {"Fonts": 10, "Presets": 10}
 
 def kind_of(pack):
     """The type an original is filed under. An archive goes by what it mostly contains."""
+    if find_projects(pack["members"]):
+        # Templates can have more images than pages.
+        return "Templates"
     counts = {}
     for item in pack["members"]:
         counts[item["group"]] = counts.get(item["group"], 0) + WEIGHT.get(item["group"], 1)
@@ -50,11 +54,12 @@ class Layout:
         """Where a new original belongs. Call it while holding the lock of the library."""
         kind = kind_of(pack)
         folder, slash, _ = relative.partition("/")
-        if slash and kind not in MAIN_GROUPS and not pack["members"]:
-            # A license stays with the fonts it was added with.
+        if slash and (kind not in MAIN_GROUPS or kind == "Templates") and not pack["members"]:
+            # A license or a stylesheet stays with the fonts it was added with.
             kinds = Counter(kind_of(other) for other in self.library.packs.values()
                             if not other["members"] and any(origin.startswith(folder + "/") for origin in other["origins"]))
-            kind = next((name for name, _ in kinds.most_common() if name in MAIN_GROUPS), kind)
+            wanted = {"Fonts"} if kind == "Templates" and "Templates" not in kinds else set() if kind == "Templates" else MAIN_GROUPS
+            kind = next((name for name, _ in kinds.most_common() if name in wanted), kind)
         return self.archive / raw_place(kind, relative)
 
     def raw_root(self, path):

@@ -16,7 +16,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const params = useSearchParams();
   const [importing, setImporting] = useState<{ transfer?: DataTransfer } | null>(null);
   const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Presets" : pathname.startsWith("/sounds/") ? "Audio" : pathname === "/files" ? "Files" : params.get("group");
-  const groups = [...mainGroups.filter((group) => !["3D", "Add-ons"].includes(group) || overview.groups[group]), ...(overview.files ? ["Files"] : [])];
+  const groups = [...mainGroups.filter((group) => !["3D", "Add-ons", "Templates"].includes(group) || overview.groups[group]), ...(overview.files ? ["Files"] : [])];
 
   useEffect(() => {
     // Files can be dropped anywhere. The import dialog has its own drop area once it is open.

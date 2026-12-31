@@ -120,8 +120,8 @@ class Operations:
             for place in places:
                 _, pack, _, _ = files[place][0]
                 own = kind_of(pack)
-                # Licenses, links and other files can go with whatever they belong to.
-                if own in MAIN_GROUPS and own != kind:
+                # Licenses, stylesheets, links and other files can go with whatever they belong to.
+                if own in MAIN_GROUPS and own not in {kind, "Templates"}:
                     raise ValueError(f"{PurePosixPath(place).name} belongs to {own}. Choose a folder in {own}/{RAW}.")
 
     def transfer(self, fields, copy):
