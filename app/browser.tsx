@@ -82,7 +82,7 @@ function Results({ query }: { query: string }) {
       {error && <p role="status">{error}</p>}
       {filters.group === "Fonts" && data.matches > 0 && <SpecimenBar view={view} setView={(value) => router.replace(link({ view: value }), { scroll: false })} />}
       {data.matches === 0 && <section className="no-results"><p className="display">Nothing found.</p>
-        <p>{filters.collection && data.collection?.count === 0 ? "Select assets with + while browsing, then add them to this collection." : filters.similar ? "No other picture has similar colors in similar places." : "Try another word or remove a filter."}</p>
+        <p>{filters.collection && data.collection?.count === 0 ? "Select assets with + while browsing, then add them to this collection." : data.extras && !filters.extras ? "Everything of this kind came with other packs. You can show it at the side." : filters.similar ? "No other picture has similar colors in similar places." : "Try another word or remove a filter."}</p>
         {filters.q && <Link className="button" href={link({ q: "" })}>Clear search</Link>}</section>}
       <Sections items={data.items} view={view} showGroup={!only} showFolder={Boolean(filters.source || filters.project)} onOpen={setOpened} />
       {data.page < data.pages && <p ref={sentinel} className="loading-more">Loading more…</p>}
@@ -166,12 +166,12 @@ function Parts({ filters }: { filters: Filters }) {
   if (!area || filters.source || filters.collection || filters.project || filters.similar) return null;
   const parts = partsOf(area, overview);
   if (parts.length < 2) return null;
-  const { q, usage, tag } = filters;
+  const { q, usage, tag, extras } = filters;
   const every = areaFilter(area);
   const current = parts.find(({ group, app }) => group === filters.group && app === filters.app);
   return <nav className="parts" aria-label={`Kinds in ${area}`}>
-    <Link href={browseUrl({ ...every, q, usage, tag })} aria-current={!current && filters.group === every.group && !filters.app ? "page" : undefined}>All</Link>
-    {parts.map((part) => <Link key={part.label} href={browseUrl({ group: part.group, app: part.app, q, usage, tag })} aria-current={part === current ? "page" : undefined}>
+    <Link href={browseUrl({ ...every, q, usage, tag, extras })} aria-current={!current && filters.group === every.group && !filters.app ? "page" : undefined}>All</Link>
+    {parts.map((part) => <Link key={part.label} href={browseUrl({ group: part.group, app: part.app, q, usage, tag, extras })} aria-current={part === current ? "page" : undefined}>
       {part.label} <small>{part.count.toLocaleString("en")}</small></Link>)}
   </nav>;
 }
@@ -292,13 +292,16 @@ function Index({ filters, data, link }: { filters: Filters; data: Browse; link: 
     {(filters.source || filters.project) && filters.group && filters.group !== "Fonts" && <Facet title="Folder" entries={folders} current={inside} href={(folder) => link({ folder })} />}
     {filters.group === "Audio" && soundFacets.map((facet) => <Facet key={facet} title={facetTitles[facet]} current={filters[facet]} href={(value) => link({ [facet]: value })}
       entries={Object.entries(data.sounds[facet]).map(([value, count]) => ({ value, label: value, count }))} />)}
+    {data.extras > 0 && <section className="extras"><h2>From other packs</h2>
+      <p>{countLabel(filters.group ?? "", data.extras)} came with fonts, presets and the like.</p>
+      <Link className="text-button" href={link({ extras: filters.extras ? "" : "1" })} scroll={false}>{filters.extras ? "Hide them" : "Show them"}</Link></section>}
     {!filters.source && <Facet title="Source" entries={data.sources.map(({ id, name, count }) => ({ value: id, label: sourceLabel(name), count }))}
-      href={(source) => link({ source, folder: "", area: "" })} />}
+      href={(source) => link({ source, folder: "", area: "", extras: "" })} />}
     <Facet title="Tag" entries={Object.entries(data.tags).map(([value, count]) => ({ value, label: value, count }))} current={filters.tag} href={(tag) => link({ tag })} />
     {!filters.source && <Facet title="Rights" entries={(Object.entries(usages) as [Usage, string][]).map(([value, label]) => ({ value: value || "none", label, count: data.usages[value || "none"] ?? 0 }))
       .filter(({ value, count }) => count || filters.usage === value)}
       current={filters.usage} href={(usage) => link({ usage })} />}
-    {(filters.similar || filters.area === "Graphics" || ["Images", "Vectors", "Design", "Add-ons"].includes(filters.group ?? "")) && <Facet title="Color" current={filters.color} href={(color) => link({ color })}
+    {(filters.similar || ["Graphics", "Media"].includes(filters.area ?? "") || ["Images", "Vectors", "Design", "Add-ons"].includes(filters.group ?? "")) && <Facet title="Color" current={filters.color} href={(color) => link({ color })}
       entries={(Object.entries(data.colors) as [Color, number][]).map(([value, count]) => ({ value, label: colorLabel(value), mark: <Swatch color={value} />, count }))} />}
     {filters.group === "Images" && <Facet title="Camera" entries={Object.entries(data.cameras).map(([value, count]) => ({ value, label: value, count }))} current={filters.camera}
       href={(camera) => link({ camera })} />}

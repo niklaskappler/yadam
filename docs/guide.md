@@ -80,7 +80,8 @@ A few rules keep the library in order:
 ## Browse and preview
 
 - Every view has its own address, so back, forward and bookmarks work. Press `/` to search.
-- **Five areas** lead to everything: Fonts, Looks (presets, LUTs), Graphics (images, vectors, 3D, brushes, patterns and more), Templates (design files by app, websites, After Effects, Premiere) and Media (video, audio). The home page lists the kinds you have below each area, and each area lets you switch between them at the top. Folders on disk are still named after the types.
+- **Five areas** lead to everything: Fonts, Looks (presets, LUTs), Graphics (vectors, 3D, brushes, patterns and more), Templates (design files by app, websites, After Effects, Premiere) and Media (images, video, audio). The home page lists the kinds you have below each area, and each area lets you switch between them at the top. Folders on disk are still named after the types.
+- **Pictures, clips and sounds from other packs**, such as a sample photo in a font ZIP or the textures of a 3D model, are hidden under Media and Graphics. **Show them** at the side brings them back. Your own files, and packs that are about pictures or sounds, always show. So does everything you mark with ☆ or put in a collection. Search, collections, **Files** and the page of a source show all of it.
 - **Names of downloads** such as `235_Icons_telegram_@shop` are shown without underscores, shop numbers and channel names. The name itself stays, and you can change it with **Review rights** or **Edit** on the page of the source.
 - **Files** is a file browser for the library folder. See [Files and folders](#files-and-folders).
 - **Fonts:** type directly on a specimen, or type once to preview all fonts. Switch between large specimens and a list. A family page shows every style and its characters.

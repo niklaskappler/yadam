@@ -56,9 +56,9 @@ MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video",
 AREAS = {
     "Fonts": ("Fonts",),
     "Looks": ("Presets",),
-    "Graphics": ("Images", "Vectors", "3D", "Add-ons"),
+    "Graphics": ("Vectors", "3D", "Add-ons"),
     "Templates": ("Design", "Templates", "Adobe"),
-    "Media": ("Video", "Audio"),
+    "Media": ("Images", "Video", "Audio"),
 }
 LISTED = {group for groups in AREAS.values() for group in groups}
 GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}

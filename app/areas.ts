@@ -13,11 +13,11 @@ const kind = (group: Group, names: string[]): Part[] => names.map((name) => ({ l
 export const areas: Record<Area, Part[]> = {
   Fonts: [{ label: "Fonts", group: "Fonts" }],
   Looks: kind("Presets", ["Presets", "LUTs"]),
-  Graphics: [{ label: "Images", group: "Images" }, { label: "Vectors", group: "Vectors" }, { label: "3D", group: "3D" },
+  Graphics: [{ label: "Vectors", group: "Vectors" }, { label: "3D", group: "3D" },
     ...kind("Add-ons", ["Brushes", "Patterns", "Gradients", "Swatches", "Shapes", "Styles", "Actions"])],
   Templates: [...kind("Design", ["Photoshop", "Illustrator", "InDesign", "Figma", "XD", "Sketch", "PowerPoint", "Keynote", "Procreate"]),
     { label: "Websites", group: "Templates" }, ...kind("Adobe", ["After Effects", "Premiere", "Animate", "Audition", "Captivate", "Other projects"])],
-  Media: [{ label: "Video", group: "Video" }, { label: "Audio", group: "Audio" }],
+  Media: [{ label: "Images", group: "Images" }, { label: "Video", group: "Video" }, { label: "Audio", group: "Audio" }],
 };
 export const areaNames = Object.keys(areas) as Area[];
 

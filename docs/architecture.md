@@ -107,6 +107,7 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `photoshop.py` | Reads Photoshop documents, brushes, patterns, gradients and swatches |
 | `raster.py` | Writes PNG files and draws overviews |
 | `models.py` | 3D models: their parts and textures, facts and pictures. An open window of the app draws them. |
+| `extras.py` | Tells what only came along with fonts, presets and the like |
 | `projects.py` | Finds website templates |
 | `sources.py` | Source names, licenses and safe folder names |
 | `formats.py` | Known file types and how a file is described |
@@ -164,7 +165,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | Request | Purpose |
 |---|---|
 | `GET /api/overview` | Types, sources, tags and collections with counts |
-| `GET /api/assets?q=&area=&group=&source=&folder=&tag=&usage=&collection=&project=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&page=` | Search and browse |
+| `GET /api/assets?q=&area=&group=&source=&folder=&tag=&usage=&collection=&project=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&extras=&page=` | Search and browse |
 | `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |

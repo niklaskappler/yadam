@@ -24,7 +24,7 @@ async function read(id: string, worker: Worker): Promise<Measured | null> {
 export function SoundMeasuring() {
   const { overview } = useWorkspace();
   const worker = useRef<Worker>(undefined);
-  useBackgroundWork("sounds", Boolean(overview.groups.Audio),
+  useBackgroundWork("sounds", Boolean(overview.groups.Audio || overview.extras.Audio),
     (id) => read(id, worker.current ??= new Worker(new URL("./sound-worker.ts", import.meta.url), { type: "module" })),
     () => { worker.current?.terminate(); worker.current = undefined; });
   return null;

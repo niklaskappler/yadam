@@ -12,6 +12,7 @@
 .index a { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0 4px calc(var(--depth) * 14px); text-decoration: none; }
 .index a > span { overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
 .index small { font-variant-numeric: tabular-nums; line-height: 1.65; }
+.index .extras a { width: fit-content; text-decoration: underline; }
 .index a:hover > span { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .index a[aria-current] { font-weight: 700; }
 
@@ -146,6 +147,7 @@
 .models-cover:is([data-count="2"], [data-count="3"], [data-count="4"]) { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: 2px; }
 .models-cover:is([data-count="3"], [data-count="4"]) { grid-template-rows: repeat(2, minmax(0, 1fr)); }
 
+.extras p { padding-bottom: 4px; color: var(--muted); font-size: 13px; }
 .parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .parts a { padding: 8px 14px; border-radius: 12px; background: var(--field); text-decoration: none; }
 .parts a:hover { background: var(--line); }

@@ -237,6 +237,8 @@ export interface Browse {
   apps: Record<string, number>;
   colors: Partial<Record<Color, number>>;
   sounds: Record<SoundFacet, Record<string, number>>;
+  /** How many pictures, clips and sounds only came along with something else. They are hidden unless asked for. */
+  extras: number;
   /** The template whose files are listed. */
   project: { id: string; name: string; source: SourceLink } | null;
   /** The picture that the results are similar to. */
@@ -342,6 +344,8 @@ export interface Overview {
   /** Every single file. In groups, the styles of a font family count as one. */
   files: number;
   groups: Counts;
+  /** What only came along with fonts, presets and the like. It is not part of groups. */
+  extras: Counts;
   /** Files by the app or the kind they are for. */
   apps: Record<string, number>;
   /** The newest sources that have something to show, with one of their files. */

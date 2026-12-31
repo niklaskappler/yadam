@@ -21,6 +21,7 @@ from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
 from .files import free_path, install, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
+from .extras import Extras
 from .formats import APP_OF, AREAS, GROUP_ORDER, ID, LISTED, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
 from .layout import UNPACKED, Layout
@@ -666,6 +667,9 @@ class Library:
     def overview(self):
         sources, rows = self.entries()
         groups = {}
+        with self.lock:
+            along = Extras(self.collections)
+        extras = {}
         apps = {}
         recent = {}
         tags = {}
@@ -673,7 +677,7 @@ class Library:
         packs = {}
         refs = set()
         versions = self.versions.find(rows)
-        for source, _, pack, item, folder in rows:
+        for source, key, pack, item, folder in rows:
             refs |= refs_of(source, item)
             kind = item["group"]
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
@@ -681,7 +685,7 @@ class Library:
             if kind in BUNDLED and (project := project_of(source, item)):
                 kind, unit = "Templates", "project:" + project["id"]
             counts[source["id"]].setdefault(kind, set()).add(unit)
-            groups.setdefault(kind, set()).add(unit)
+            (extras if kind == item["group"] and along.has(key, pack, item) else groups).setdefault(kind, set()).add(unit)
             if item["ext"] in APP_OF and kind == item["group"]:
                 apps.setdefault(APP_OF[item["ext"]], set()).add(unit)
             if source["id"] not in recent and not item.get("locked") and (item["preview"] in {"image", "video", "font"} or item["preview"] == "model" and self.models.facts(item["id"])):
@@ -698,6 +702,7 @@ class Library:
             "files": len(rows),
             "trash": self.trash.count(),
             "groups": {kind: len(units) for kind, units in groups.items()},
+            "extras": {kind: len(units) for kind, units in extras.items()},
             "apps": {app: len(units) for app, units in apps.items()},
             "recent": [{"id": entry[0]["id"], "name": entry[0]["name"], "item": self.summary(*entry)}
                        for entry in sorted(recent.values(), key=lambda entry: entry[0]["added"], reverse=True)[:RECENT]],
@@ -772,6 +777,11 @@ class Library:
         rights = []
         versions = self.versions.find(rows)
         shown = {}
+        # Whoever asks for something in particular sees all of it.
+        in_general = (group or area) and not (source_id or project_id or collection or similar or search or tag)
+        with self.lock:
+            along = Extras(self.collections)
+        extras = set()
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
@@ -798,6 +808,11 @@ class Library:
             bundled = project and kind in BUNDLED and not project_id and not similar and not (collection and not refs & {"project:" + project["id"], "source:" + source["id"]})
             if bundled:
                 kind, unit = "Templates", "project:" + project["id"]
+            wanted = kind not in LISTED if group == "Files" else kind == group if group else not area or kind in area
+            if in_general and wanted and not bundled and along.has(key, pack, item):
+                extras.add(unit)
+                if not param("extras"):
+                    continue
             if collection:
                 rights.append((pack.get("rights", {}).get("usage", ""), pack.get("rights", {}).get("expires", "")))
             photo = item.get("photo", {})
@@ -812,7 +827,6 @@ class Library:
             if not all(word in haystack for word in search):
                 continue
             own_app = APP_OF.get(item["ext"], "")
-            wanted = kind not in LISTED if group == "Files" else kind == group if group else not area or kind in area
             if wanted and (not app or app == own_app):
                 usages.setdefault(result["usage"] or "none", set()).add(unit)
             if usage and (result["usage"] or "none") != usage:
@@ -923,6 +937,7 @@ class Library:
                 "colors": {name: len(colors[name]) for name in COLORS if name in colors},
                 "sounds": {facet: {name: len(units[name]) for name in self.sounds.order(facet, units)} for facet, units in sounds.items()},
                 "project": inside or None,
+                "extras": len(extras),
                 "similar": example and {"id": similar, "name": example["name"]},
                 "cameras": {name: len(units) for name, units in sorted(cameras.items(), key=lambda entry: entry[0].casefold())},
                 "years": {name: len(units) for name, units in sorted(years.items(), reverse=True)},

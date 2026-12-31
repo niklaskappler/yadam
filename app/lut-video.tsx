@@ -33,7 +33,7 @@ export function LutVideo({ look, hint }: { look: Look; hint: string }) {
 
   useEffect(() => {
     let active = true;
-    request<Browse>("assets?group=Video").then(({ items }) => {
+    request<Browse>("assets?group=Video&extras=1").then(({ items }) => {
       if (!active) return;
       const playable = items.filter((item): item is FileItem => !item.family && !item.set && !item.project && !item.models && item.preview === "video");
       setVideos(playable);

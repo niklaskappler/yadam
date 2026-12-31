@@ -4,8 +4,8 @@ import test from "node:test";
 import { areaFilter, areaNames, areaOf, areas, countOf, groupsOf, partsOf, sourceLabel } from "../app/areas.ts";
 
 test("an area shows only what the library has", () => {
-  const overview = { groups: { Images: 5, "Add-ons": 3, Presets: 4, Documents: 9 }, apps: { Brushes: 2, Patterns: 1, LUTs: 4 } };
-  assert.deepEqual(partsOf("Graphics", overview).map(({ label, count }) => [label, count]), [["Images", 5], ["Brushes", 2], ["Patterns", 1]]);
+  const overview = { groups: { Vectors: 5, "Add-ons": 3, Presets: 4, Documents: 9 }, apps: { Brushes: 2, Patterns: 1, LUTs: 4 } };
+  assert.deepEqual(partsOf("Graphics", overview).map(({ label, count }) => [label, count]), [["Vectors", 5], ["Brushes", 2], ["Patterns", 1]]);
   assert.equal(countOf("Graphics", overview), 8);
   assert.deepEqual(partsOf("Looks", overview).map(({ label }) => label), ["LUTs"]);
   assert.deepEqual(partsOf("Media", overview), []);

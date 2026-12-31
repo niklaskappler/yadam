@@ -8,7 +8,7 @@ from .fields import text
 from .files import write_json
 from .sounds import FACETS
 
-FILTERS = {"q", "area", "group", "source", "folder", "tag", "usage", "collection", "app", "camera", "year", "color", *FACETS}
+FILTERS = {"q", "area", "group", "source", "folder", "tag", "usage", "collection", "app", "camera", "year", "color", "extras", *FACETS}
 
 
 class Searches:
