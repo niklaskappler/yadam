@@ -135,7 +135,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | `api.ts` | Requests to the API, and labels |
 | `access.ts`, `../proxy.ts` | Password, allowed host names and protection from other websites |
 | `xmp-settings.ts`, `lrtemplate.ts` | Read presets. Older templates are converted to XMP. |
-| `lut.ts`, `lut-page.tsx` | Reads LUTs and applies them to a photo |
+| `lut.ts`, `lut-page.tsx`, `lut-video.tsx` | Reads LUTs and applies them to a photo or a playing video |
 | `preset-render.ts` | Applies settings to a photo. It is an approximation in sRGB. |
 
 ## Picture worker

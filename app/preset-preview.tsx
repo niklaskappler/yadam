@@ -1,6 +1,6 @@
 "use client";
 
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { displayName, isLut, isPreset } from "./api";
 import { templateToXmp } from "./lrtemplate";
 import { applyLut, parse3dl, parseCube } from "./lut";
@@ -130,7 +130,6 @@ export function usePresetReference(maxEdge = 960) {
 export function PresetComparison({ reference, look, name }: { reference: Reference; look: Look; name: string }) {
   const before = useRef<HTMLCanvasElement>(null);
   const after = useRef<HTMLCanvasElement>(null);
-  const [split, setSplit] = useState(50);
   const { original, photo } = reference;
   useEffect(() => {
     before.current!.getContext("2d")!.putImageData(original, 0, 0);
@@ -146,13 +145,33 @@ export function PresetComparison({ reference, look, name }: { reference: Referen
     return () => cancelAnimationFrame(frame);
   }, [original, look]);
 
+  return <SplitView width={original.width} height={original.height} name={name}
+    after={<canvas ref={after} width={original.width} height={original.height} aria-label="Reference image with preset applied" />}
+    before={<canvas className="xmp-before" ref={before} width={original.width} height={original.height} aria-label="Reference image before applying the preset" />}>
+    {photo.author ? <PhotoCredit photo={photo} /> : "Your photo"}
+  </SplitView>;
+}
+
+interface SplitViewProps {
+  width: number;
+  height: number;
+  /** What the right side shows. */
+  name: string;
+  before: ReactNode;
+  after: ReactNode;
+  children: ReactNode;
+}
+
+/** Two pictures on top of each other, with a divider to compare them. */
+export function SplitView({ width, height, name, before, after, children }: SplitViewProps) {
+  const [split, setSplit] = useState(50);
   function move(event: PointerEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
     setSplit(Math.round(Math.min(100, Math.max(0, (event.clientX - bounds.left) / bounds.width * 100))));
   }
 
   return <figure className="xmp-figure">
-    <div className="xmp-canvas" style={{ aspectRatio: original.width + " / " + original.height, "--split": split + "%" }}
+    <div className="xmp-canvas" style={{ aspectRatio: width + " / " + height, "--split": split + "%" }}
       onPointerDown={(event) => {
         if (event.button !== 0 || event.target instanceof HTMLInputElement) return;
         event.currentTarget.querySelector("input")!.focus({ preventScroll: true });
@@ -160,14 +179,14 @@ export function PresetComparison({ reference, look, name }: { reference: Referen
         move(event);
       }}
       onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}>
-      <canvas ref={after} width={original.width} height={original.height} aria-label="Reference image with preset applied" />
-      <canvas className="xmp-before" ref={before} width={original.width} height={original.height} aria-label="Reference image before applying the preset" />
+      {after}
+      {before}
       <span className="xmp-compare-label">Before</span><span className="xmp-compare-label xmp-after-label">{name}</span>
       <span className="xmp-divider" aria-hidden="true" /><span className="xmp-handle" aria-hidden="true">↔</span>
       <input type="range" min="0" max="100" value={split} aria-label={"Before and after divider"}
         aria-valuetext={`${split}% before, ${100 - split}% with preset`} onChange={(event) => setSplit(Number(event.target.value))} />
     </div>
-    <figcaption>{photo.author ? <PhotoCredit photo={photo} /> : "Your photo"}</figcaption>
+    <figcaption>{children}</figcaption>
   </figure>;
 }
 
