@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { browseUrl, countLabel, displayName, isPreset, request } from "./api";
+import { sourceLabel } from "./areas";
 import { SelectButton } from "./collections";
 import { type Look, readLook, type Reference } from "./preset-preview";
 import { enqueue, PresetTile, useNear } from "./preset-tile";
@@ -65,7 +66,7 @@ export function PackCard({ item, reference }: { item: PackItem; reference: Refer
       </> : <span className="tile-note">No browser preview for these presets</span>}
     </Link>
     <div className="pack-foot">
-      <p><Link href={packUrl(id)}>{name}</Link><span>{countLabel("Presets", count)}</span></p>
+      <p><Link href={packUrl(id)}>{sourceLabel(name)}</Link><span>{countLabel("Presets", count)}</span></p>
       <RightsLabel usage={item.usage} expires={item.expires} />
       <SelectButton item={item} name={name} />
     </div>
@@ -80,7 +81,7 @@ export function PackCard({ item, reference }: { item: PackItem; reference: Refer
 export function PresetPlace({ source, folder }: { source: { id: string; name: string }; folder: string }) {
   const parts = folder ? folder.split("/") : [];
   return <nav className="preset-place" aria-label="Pack">
-    <Link href={packUrl(source.id)}>{source.name}</Link>
+    <Link href={packUrl(source.id)}>{sourceLabel(source.name)}</Link>
     {parts.map((part, index) => <Link key={index} href={packUrl(source.id, parts.slice(0, index + 1).join("/"))}>{part}</Link>)}
   </nav>;
 }

@@ -145,3 +145,11 @@
 .models-cover img { min-width: 0; min-height: 0; object-fit: contain; object-position: center; }
 .models-cover:is([data-count="2"], [data-count="3"], [data-count="4"]) { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: 2px; }
 .models-cover:is([data-count="3"], [data-count="4"]) { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+
+.parts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.parts a { padding: 8px 14px; border-radius: 12px; background: var(--field); text-decoration: none; }
+.parts a:hover { background: var(--line); }
+.parts a[aria-current] { background: var(--ink); color: var(--surface); }
+.parts small { margin-left: 2px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.parts a[aria-current] small { color: inherit; opacity: .6; }
+@media (max-width: 760px) { .parts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; } }

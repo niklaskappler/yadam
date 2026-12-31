@@ -114,6 +114,7 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["AssetDetail", await call("assets/" + gif.id)],
     ["Browse", await call("assets?collection=favorites")],
     ["Browse", await call("assets?group=Images&color=red")],
+    ["Browse", await call("assets?area=Graphics")],
     ["AssetDetail", await call("assets/" + song.id)],
     ["AssetDetail", await call("assets/" + model.id)],
     ["AssetDetail", await call("assets/" + undrawn.id)],

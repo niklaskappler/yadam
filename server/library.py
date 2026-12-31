@@ -21,7 +21,7 @@ from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
 from .files import free_path, install, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
-from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
+from .formats import APP_OF, AREAS, GROUP_ORDER, ID, LISTED, TYPES, asset, import_path, name_only, regroup
 from .integrity import Integrity
 from .layout import UNPACKED, Layout
 from .models import Models, describe_models
@@ -40,6 +40,7 @@ from .versions import Versions
 
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
+RECENT = 6
 # Folders that network storage and Windows keep for themselves.
 SYSTEM_FOLDERS = {"#recycle", "#snapshot", "@eadir", "@recycle", "$recycle.bin", "system volume information"}
 MAX_PREVIEW = 128 * CHUNK
@@ -665,12 +666,14 @@ class Library:
     def overview(self):
         sources, rows = self.entries()
         groups = {}
+        apps = {}
+        recent = {}
         tags = {}
         counts = {source_id: {} for source_id in sources}
         packs = {}
         refs = set()
         versions = self.versions.find(rows)
-        for source, _, pack, item, _ in rows:
+        for source, _, pack, item, folder in rows:
             refs |= refs_of(source, item)
             kind = item["group"]
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
@@ -679,6 +682,10 @@ class Library:
                 kind, unit = "Templates", "project:" + project["id"]
             counts[source["id"]].setdefault(kind, set()).add(unit)
             groups.setdefault(kind, set()).add(unit)
+            if item["ext"] in APP_OF and kind == item["group"]:
+                apps.setdefault(APP_OF[item["ext"]], set()).add(unit)
+            if source["id"] not in recent and not item.get("locked") and (item["preview"] in {"image", "video", "font"} or item["preview"] == "model" and self.models.facts(item["id"])):
+                recent[source["id"]] = (source, pack, item, folder)
             packs.setdefault(source["id"], pack)
             for tag in item_tags(pack, item):
                 tags.setdefault(tag, set()).add(unit)
@@ -691,6 +698,9 @@ class Library:
             "files": len(rows),
             "trash": self.trash.count(),
             "groups": {kind: len(units) for kind, units in groups.items()},
+            "apps": {app: len(units) for app, units in apps.items()},
+            "recent": [{"id": entry[0]["id"], "name": entry[0]["name"], "item": self.summary(*entry)}
+                       for entry in sorted(recent.values(), key=lambda entry: entry[0]["added"], reverse=True)[:RECENT]],
             "tags": {tag: len(units) for tag, units in sorted(tags.items())},
             "sources": sorted(({
                 "id": source["id"], "name": source["name"], "added": source["added"],
@@ -727,6 +737,7 @@ class Library:
         def param(name):
             return query.get(name, [""])[0]
         search = param("q").casefold().split()
+        area = AREAS.get(param("area"))
         group, source_id, folder, tag, usage, app, camera, year, color, similar = (
             param(name) for name in ("group", "source", "folder", "tag", "usage", "app", "camera", "year", "color", "similar"))
         project_id = param("project")
@@ -801,13 +812,14 @@ class Library:
             if not all(word in haystack for word in search):
                 continue
             own_app = APP_OF.get(item["ext"], "")
-            if (not group or (kind not in MAIN_GROUPS if group == "Files" else kind == group)) and (not app or app == own_app):
+            wanted = kind not in LISTED if group == "Files" else kind == group if group else not area or kind in area
+            if wanted and (not app or app == own_app):
                 usages.setdefault(result["usage"] or "none", set()).add(unit)
             if usage and (result["usage"] or "none") != usage:
                 continue
             # Each facet counts what choosing it would show, so it ignores its own current choice.
             groups.setdefault(kind, set()).add(unit)
-            if group and (kind in MAIN_GROUPS if group == "Files" else kind != group):
+            if not wanted:
                 continue
             if own_app:
                 apps.setdefault(own_app, set()).add(unit)

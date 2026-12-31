@@ -80,6 +80,8 @@ A few rules keep the library in order:
 ## Browse and preview
 
 - Every view has its own address, so back, forward and bookmarks work. Press `/` to search.
+- **Five areas** lead to everything: Fonts, Looks (presets, LUTs), Graphics (images, vectors, 3D, brushes, patterns and more), Templates (design files by app, websites, After Effects, Premiere) and Media (video, audio). The home page lists the kinds you have below each area, and each area lets you switch between them at the top. Folders on disk are still named after the types.
+- **Names of downloads** such as `235_Icons_telegram_@shop` are shown without underscores, shop numbers and channel names. The name itself stays, and you can change it with **Review rights** or **Edit** on the page of the source.
 - **Files** is a file browser for the library folder. See [Files and folders](#files-and-folders).
 - **Fonts:** type directly on a specimen, or type once to preview all fonts. Switch between large specimens and a list. A family page shows every style and its characters.
 - **Presets:** a pack's cover shows up to six of its presets as strips of one photo. Search finds single presets inside packs, and a whole pack can be added to a collection. Inside a pack, each XMP is rendered on one shared photo. Hover to compare it with the original, or use your own photo. Open a preset to adjust it and export an edited copy. Older `.lrtemplate` presets work the same way and can be converted to XMP. Controls from before Lightroom 4 are translated approximately, and local adjustments are not converted. The rendering is an approximation in sRGB. Camera profiles, masks and unsupported settings stay in the XMP.

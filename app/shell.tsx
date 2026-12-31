@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { browseUrl, filesUrl, mainGroups } from "./api";
+import { browseUrl, filesUrl } from "./api";
+import { areaFilter, areaNames, areaOf } from "./areas";
 import { ImportDialog } from "./import-dialog";
 import { ModelDrawing } from "./model-drawing";
 import { SoundMeasuring } from "./sound-measuring";
@@ -15,8 +16,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [importing, setImporting] = useState<{ transfer?: DataTransfer } | null>(null);
-  const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Presets" : pathname.startsWith("/sounds/") ? "Audio" : pathname === "/files" ? "Files" : params.get("group");
-  const groups = [...mainGroups.filter((group) => !["3D", "Add-ons", "Templates"].includes(group) || overview.groups[group]), ...(overview.files ? ["Files"] : [])];
+  const current = pathname.startsWith("/fonts/") ? "Fonts" : pathname.startsWith("/presets/") ? "Looks" : pathname.startsWith("/sounds/") ? "Media" : pathname === "/files" ? "Files" : params.get("area") ?? areaOf(params.get("group") ?? "");
 
   useEffect(() => {
     // Files can be dropped anywhere. The import dialog has its own drop area once it is open.
@@ -42,9 +42,10 @@ export function Shell({ children }: { children: ReactNode }) {
     <header className="bar">
       <Link href="/" className="pill bar-home">Yadam</Link>
       <nav className="pill bar-nav" aria-label="Asset types">
-        {groups.map((group) => <Link key={group} href={group === "Files" ? "/files" : browseUrl({ group })} aria-current={current === group ? "page" : undefined}>{group}</Link>)}
+        {areaNames.map((area) => <Link key={area} href={browseUrl(areaFilter(area))} aria-current={current === area ? "page" : undefined}>{area}</Link>)}
       </nav>
       <div className="bar-end">
+        {overview.files > 0 && <Link href="/files" className="pill bar-files" aria-current={current === "Files" ? "page" : undefined}>Files</Link>}
         <Search key={["/browse", "/files"].includes(pathname) ? pathname : "other"} />
         <button type="button" className="pill bar-add" onClick={() => setImporting({})}>Add</button>
       </div>

@@ -1,7 +1,9 @@
 // What the archive service answers. tests/contract.test.ts compares these types with real responses.
 
-export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "3D" | "Video" | "Audio" | "Add-ons" | "Templates";
-export type Group = MainGroup | "Adobe" | "Documents" | "Links" | "Archives" | "Other";
+export type MainGroup = "Fonts" | "Presets" | "Images" | "Vectors" | "Design" | "3D" | "Video" | "Audio" | "Add-ons" | "Templates" | "Adobe";
+/** What the types are for. The menu shows these. */
+export type Area = "Fonts" | "Looks" | "Graphics" | "Templates" | "Media";
+export type Group = MainGroup | "Documents" | "Links" | "Archives" | "Other";
 export type Preview = "" | "image" | "video" | "model" | "audio" | "font" | "pdf";
 export type Usage = "" | "commercial" | "personal" | "trial" | "blocked";
 export type Counts = Partial<Record<Group, number>>;
@@ -340,6 +342,10 @@ export interface Overview {
   /** Every single file. In groups, the styles of a font family count as one. */
   files: number;
   groups: Counts;
+  /** Files by the app or the kind they are for. */
+  apps: Record<string, number>;
+  /** The newest sources that have something to show, with one of their files. */
+  recent: { id: string; name: string; item: FileItem }[];
   tags: Record<string, number>;
   sources: SourceSummary[];
   collections: Collection[];

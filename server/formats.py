@@ -22,12 +22,20 @@ FORMATS = {
     "Archives": "zip rar 7z tar gz bz2 xz",
 }
 APPS = {
+    "After Effects": "aep aepx aet",
+    "Animate": "fla swf xfl",
+    "Audition": "sesx aup audx",
+    "Captivate": "ancp captivate cptx",
     "Figma": "fig jam deck",
     "Illustrator": "ai ait",
     "InDesign": "indd indt idml inx",
     "Keynote": "key",
+    "LUTs": "cube 3dl look",
+    "Other projects": "chproj 3d pdfx",
     "Photoshop": "psd psb",
     "PowerPoint": "pptx ppt potx ppsx",
+    "Premiere": "prproj mogrt ppj",
+    "Presets": "xmp lrtemplate dcp lrt presets",
     "Procreate": "procreate",
     "Sketch": "sketch",
     "XD": "xd",
@@ -44,6 +52,15 @@ ADD_ONS = {
 }
 APP_OF = {ext: app for app, extensions in {**APPS, **ADD_ONS}.items() for ext in extensions.split()}
 MAIN_GROUPS = ("Fonts", "Presets", "Images", "Vectors", "Design", "3D", "Video", "Audio", "Add-ons", "Templates")
+# How people find the types in the app. app/areas.ts knows the same areas. Folders on disk are only named after types.
+AREAS = {
+    "Fonts": ("Fonts",),
+    "Looks": ("Presets",),
+    "Graphics": ("Images", "Vectors", "3D", "Add-ons"),
+    "Templates": ("Design", "Templates", "Adobe"),
+    "Media": ("Video", "Audio"),
+}
+LISTED = {group for groups in AREAS.values() for group in groups}
 GROUP_ORDER = {group: index for index, group in enumerate([*MAIN_GROUPS, *(group for group in FORMATS if group not in MAIN_GROUPS)])}
 TYPES = {ext: group for group, extensions in FORMATS.items() for ext in extensions.split()}
 PREVIEWS = {

@@ -127,6 +127,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | `background-work.ts` | Work that an open window does for the service |
 | `project-card.tsx` | A website template in a list |
 | `sound-measuring.tsx`, `sound-worker.ts`, `sound-analysis.ts` | Measuring new sounds in the background |
+| `areas.ts` | The five areas of the menu and the kinds in them |
 | `paged.ts` | Lists that load page by page |
 | `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
 | `bulk-edit.tsx`, `trash-list.tsx` | Dialogs for a selection, and the trash |
@@ -163,7 +164,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | Request | Purpose |
 |---|---|
 | `GET /api/overview` | Types, sources, tags and collections with counts |
-| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&project=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&page=` | Search and browse |
+| `GET /api/assets?q=&area=&group=&source=&folder=&tag=&usage=&collection=&project=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&page=` | Search and browse |
 | `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |

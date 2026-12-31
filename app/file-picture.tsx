@@ -4,14 +4,14 @@ import type { Reference } from "./preset-preview";
 import { PresetPicture, useNear } from "./preset-tile";
 import { useFont } from "./specimen";
 import { Waveform } from "./waveform";
-import type { FolderEntry, ListedFile } from "./types";
+import type { FileItem, FolderEntry } from "./types";
 
 /** What a file looks like. Without a preview, it shows its type. */
-export function FilePicture({ item, reference }: { item: ListedFile; reference?: Reference | null }) {
+export function FilePicture({ item, reference }: { item: FileItem; reference?: Reference | null }) {
   return reference !== undefined && isPreset(item) ? <PresetPicture item={item} reference={reference} /> : <Picture item={item} />;
 }
 
-function Picture({ item }: { item: ListedFile }) {
+function Picture({ item }: { item: FileItem }) {
   const frame = useRef<HTMLSpanElement>(null);
   const near = useNear(frame);
   const [failed, setFailed] = useState(false);

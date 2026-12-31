@@ -17,8 +17,8 @@ export function SaveSearch({ filters }: { filters: Partial<Record<string, string
   const query = queryOf(filters);
   // A search for similar pictures belongs to one asset, not to a question.
   if (filters.similar) return null;
-  // A type alone is in the navigation already.
-  if (Object.keys(filters).filter((name) => filters[name]).length < 2 && !filters.q) return null;
+  // Types and apps alone are in the navigation already.
+  if (!Object.keys(filters).some((name) => filters[name] && !["area", "group", "app"].includes(name))) return null;
   const saved = overview.searches.find((entry) => entry.query === query);
   async function run(action: () => Promise<unknown>) {
     try { await action(); setNaming(false); setMessage(""); refresh(); } catch (error) { setMessage(messageOf(error)); }
