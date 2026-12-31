@@ -106,11 +106,11 @@ def read_id3(stream, notes):
         data = data.replace(b"\xff\0", b"\xff")
     at = 0
     if flags & 0x40 and version > 2:
-        at = safe(data[:4]) if version == 4 else 4 + int.from_bytes(data[:4])
+        at = safe(data[:4]) if version == 4 else 4 + int.from_bytes(data[:4], "big")
     short = version == 2
     while at + (6 if short else 10) <= len(data) and data[at]:
         name = data[at:at + (3 if short else 4)].decode("latin-1")
-        size = int.from_bytes(data[at + 3:at + 6]) if short else safe(data[at + 4:at + 8]) if version == 4 else int.from_bytes(data[at + 4:at + 8])
+        size = int.from_bytes(data[at + 3:at + 6], "big") if short else safe(data[at + 4:at + 8]) if version == 4 else int.from_bytes(data[at + 4:at + 8], "big")
         at += 6 if short else 10
         body = data[at:at + size]
         at += size
@@ -167,9 +167,9 @@ def read_chunks(stream, notes):
 def read_flac_picture(data, notes):
     at = 4
     for _ in range(2):
-        at += 4 + int.from_bytes(data[at:at + 4])
+        at += 4 + int.from_bytes(data[at:at + 4], "big")
     at += 16
-    notes.picture(data[at + 4:at + 4 + int.from_bytes(data[at:at + 4])])
+    notes.picture(data[at + 4:at + 4 + int.from_bytes(data[at:at + 4], "big")])
 
 
 def read_comments(data, notes):
@@ -194,7 +194,7 @@ def read_flac(stream, notes):
     last = False
     while not last:
         head = take(stream, 4)
-        last, kind, size = head[0] & 0x80, head[0] & 0x7F, int.from_bytes(head[1:])
+        last, kind, size = head[0] & 0x80, head[0] & 0x7F, int.from_bytes(head[1:], "big")
         data = take(stream, size)
         if kind == 4:
             read_comments(data, notes)
@@ -231,9 +231,9 @@ def atoms(stream, start, end):
             return
         stream.seek(at)
         head = take(stream, 8)
-        size, name, skip = int.from_bytes(head[:4]), head[4:], 8
+        size, name, skip = int.from_bytes(head[:4], "big"), head[4:], 8
         if size == 1:
-            size, skip = int.from_bytes(take(stream, 8)), 16
+            size, skip = int.from_bytes(take(stream, 8), "big"), 16
         elif size == 0:
             size = end - at
         if size < skip:
@@ -259,7 +259,7 @@ def read_mp4(stream, notes):
             if name == b"covr":
                 notes.picture(data)
             else:
-                notes.add(MP4[name], str(int.from_bytes(data)) if name == b"tmpo" else data.decode(errors="ignore"))
+                notes.add(MP4[name], str(int.from_bytes(data, "big")) if name == b"tmpo" else data.decode(errors="ignore"))
 
 
 READERS = {"mp3": read_id3, "aac": read_id3, "wav": read_chunks, "aif": read_chunks, "aiff": read_chunks, "flac": read_flac, "ogg": read_ogg, "opus": read_ogg, "m4a": read_mp4}

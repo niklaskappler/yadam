@@ -65,7 +65,7 @@ class NotesTest(LibraryCase):
     def test_flac_ogg_and_mp4_files_are_read(self):
         notes = comments("TITLE=Rain", "genre=Ambient", "GENRE=Field", "INITIALKEY=8A")
         expected = {"title": "Rain", "genre": "Ambient; Field", "key": "A minor"}
-        self.assertEqual(read("flac", b"fLaC\x84" + len(notes).to_bytes(3) + notes), expected)
+        self.assertEqual(read("flac", b"fLaC\x84" + len(notes).to_bytes(3, "big") + notes), expected)
         packets = [b"\x01vorbis", b"\x03vorbis" + notes + bytes(300)]
         sizes = b"".join(b"\xff" * (len(packet) // 255) + bytes([len(packet) % 255]) for packet in packets)
         self.assertEqual(read("ogg", b"OggS" + bytes(22) + bytes([len(sizes)]) + sizes + b"".join(packets)), expected)
