@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { displayName } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { displayName, isLut } from "./api";
 import { TagEditor } from "./asset-dialog";
-import { SelectButton, SelectionBar } from "./collections";
+import { FavoriteButton, SelectButton, SelectionBar } from "./collections";
+import { LutPage } from "./lut-page";
 import { PresetNeighbors, PresetPlace } from "./preset-pack";
-import { PresetComparison, readPresetAsset, usePresetReference } from "./preset-preview";
+import { type Look, PresetComparison, readPresetAsset, usePresetReference } from "./preset-preview";
+import { renderPreset } from "./preset-render";
 import { SourceFacts } from "./rights";
 import type { AssetDetail } from "./types";
 import { useWorkspace } from "./workspace-state";
@@ -100,7 +102,8 @@ export default function PresetWorkspace({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [changes, setChanges] = useState<Settings>({});
   const [curveChanges, setCurveChanges] = useState<Curves>({});
-  const { reference, photoError, busy, changePhoto, choosePhoto } = usePresetReference();
+  const comparison = usePresetReference();
+  const { reference, photoError, busy, changePhoto, choosePhoto } = comparison;
   const { revision, refresh } = useWorkspace();
   const [detail, setDetail] = useState<AssetDetail | null>(null);
   const photo = useRef<HTMLInputElement>(null);
@@ -112,6 +115,7 @@ export default function PresetWorkspace({ id }: { id: string }) {
       const response = await fetch("/api/assets/" + key, { signal: abort.signal });
       if (!response.ok) throw new Error("Preset not found.");
       const asset = await response.json() as AssetDetail;
+      if (isLut(asset)) { if (!abort.signal.aborted) setDetail(asset); return; }
       const next = await readPresetAsset(asset, abort.signal);
       if (!abort.signal.aborted) setPreset(next);
     }
@@ -127,8 +131,9 @@ export default function PresetWorkspace({ id }: { id: string }) {
     return () => { active = false; };
   }, [id, revision]);
 
-  const values: Settings = { ...preset?.parsed.values, ...changes };
-  const curves: Curves = { ...preset?.parsed.curves, ...curveChanges };
+  const values = useMemo<Settings>(() => ({ ...preset?.parsed.values, ...changes }), [preset, changes]);
+  const curves = useMemo<Curves>(() => ({ ...preset?.parsed.curves, ...curveChanges }), [preset, curveChanges]);
+  const look = useMemo<Look>(() => (source, target, width) => renderPreset(source, target, width, values, curves), [values, curves]);
   const edited = Object.keys(changes).length + Object.keys(curveChanges).length;
   const applied = Object.keys(values).some((key) => supportedKeys.has(key)) || Object.keys(curves).length > 0;
   const name = preset ? displayName(preset.asset) : "";
@@ -146,6 +151,7 @@ export default function PresetWorkspace({ id }: { id: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  if (detail && isLut(detail)) return <main className="page preset-page"><LutPage detail={detail} photo={comparison} onSaved={refresh} /><SelectionBar /></main>;
   return <main className="page preset-page">
     {error ? <p role="status">{error}</p> : !preset ? <p role="status">Loading…</p> : <>
       {inPack && <PresetPlace source={detail.source} folder={detail.folder} />}
@@ -153,13 +159,14 @@ export default function PresetWorkspace({ id }: { id: string }) {
         <h1>{name}</h1>
         <div className="button-row">
           <SelectButton item={preset.asset} name={name} />
+          <FavoriteButton item={preset.asset} name={name} />
           <a className="button" href={"/api/download/" + id}>Download</a>
           <button type="button" className="button solid" disabled={!edited && !template} onClick={exportFile}>{edited ? "Export edited XMP" : template ? "Convert to XMP" : "Export edited XMP"}</button>
         </div>
       </header>
       <div className="xmp-layout">
         <section aria-label="Preset comparison">
-          {reference ? <PresetComparison reference={reference} values={values} curves={curves} name="With preset" /> :
+          {reference ? <PresetComparison reference={reference} look={look} name="With preset" /> :
             <p className="xmp-placeholder" role="status">{busy ? "Loading photo…" : "No reference photo loaded."}</p>}
           <div className="xmp-toolbar">
             <p>{photoError || (applied && template ? "Approximate sRGB preview of an older Lightroom preset. Its controls are translated to current ones. Local adjustments stay in the original file." : applied ? "Approximate sRGB preview. Camera profiles, masks and unsupported settings stay in the XMP." :

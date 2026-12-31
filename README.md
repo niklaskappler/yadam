@@ -33,10 +33,19 @@ Yadam keeps every download as an untouched original, organizes what is inside, a
 - **Originals stay original.** ZIP, RAR and 7z archives are stored read-only. Their contents are extracted into tidy folders for other apps.
 - **Rights in one place.** Record licenses, receipts, expiry dates and where an asset was used.
 - **Duplicates found by content**, even when one copy is inside an archive.
-- **Every file in its folder.** Browse the original structure as a list or with previews.
+- **A real file browser.** Lists, trees and previews of the library folder, with drag and drop, copy and paste, and folders of your own.
+- **Versions.** `logo_v1` and `logo_v2` appear as one asset.
+- **Damage check.** Yadam reads its originals once a month and tells you if one is missing or damaged.
+- **Search by color** and find similar pictures.
+- **Photo details, favorites and saved searches.** Filter by camera and year, and keep a search for later.
+- **Trash and bulk editing.** Tag, license or remove many files at once, and undo it.
 - **Collections** group assets from any source.
-- **Design files** from Figma, XD, Sketch, InDesign and Illustrator show the preview saved inside them. Filter them by app.
-- **Images, vectors, video and audio** are in the same library, with previews.
+- **Design files** from Figma, XD, Sketch, InDesign, Illustrator, Photoshop and PowerPoint show the preview saved inside them. Filter them by app.
+- **3D models** in a viewer you can turn, with their textures.
+- **LUTs** on a photo, and **Photoshop add-ons**: brushes, patterns, gradients and swatches.
+- **Website templates** as one entry each, instead of hundreds of loose files.
+- **Audio** with waveforms, a player that goes on from page to page, tempo, key and loudness, and filters by genre, mood, instrument and theme.
+- **Images, vectors and video** are in the same library, with previews.
 - **No database, no lock-in.** The library is a folder you can back up, move and read without Yadam.
 - **Your server, your files.** No account and no tracking.
 
@@ -87,7 +96,7 @@ Without a password, everyone who can reach Yadam can view, change and delete ass
 
 - Import fonts from public providers such as Google Fonts
 - A Mac app that activates fonts and places presets in Lightroom
-- Waveforms for audio and scrubbing for video
+- Scrubbing for video
 - Reading archives inside other archives
 
 The [roadmap](docs/roadmap.md) has the details. Is something missing? [Suggest a feature](https://github.com/niklaskappler/yadam/issues/new/choose).

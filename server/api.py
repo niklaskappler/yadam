@@ -10,6 +10,7 @@ import re
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 from zipfile import BadZipFile
 
+from . import selection
 from .archives import CHUNK
 from .designs import cover_type
 from .fields import as_url, text
@@ -24,14 +25,19 @@ class Handler(BaseHTTPRequestHandler):
                 and self.headers.get("Origin") in {None, *(f"http://{host}" for host in allowed)}
                 and self.headers.get("Sec-Fetch-Site") != "cross-site")
 
-    def headers_for(self):
+    def log_request(self, code="-", size="-"):
+        # The worker asks for something to do every few seconds.
+        if not self.path.startswith("/pictures"):
+            super().log_request(code, size)
+
+    def headers_for(self, cache="no-store"):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
 
-    def response(self, status, content, mime):
+    def response(self, status, content, mime, cache="no-store"):
         self.send_response(status)
-        self.headers_for()
+        self.headers_for(cache)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
         self.end_headers()
@@ -79,8 +85,26 @@ class Handler(BaseHTTPRequestHandler):
                     self.json({"ok": True}) if (library.archive / ".yadam").is_dir() else self.json({"ok": False}, 503)
                 elif path == "/api/duplicates":
                     self.json(library.duplicates.report())
+                elif path == "/api/trash":
+                    self.json(library.trash.report())
+                elif path == "/api/layout":
+                    self.json(library.layout.report())
+                elif path == "/api/integrity":
+                    self.json(library.integrity.report())
                 elif path == "/api/inbox":
                     self.json({**library.scan_state, "path": str(library.inbox)})
+                elif path == "/pictures":
+                    # Only for the worker. The app does not pass these paths on.
+                    self.json(library.pictures.next())
+                elif path == "/api/models":
+                    self.json(library.models.next())
+                elif path.startswith("/api/models/"):
+                    self.json(library.models.describe(path.rsplit("/", 1)[1]))
+                elif path == "/api/sounds":
+                    # An open window of the app measures them, because browsers can read every format they play.
+                    self.json(library.sounds.next())
+                elif path.startswith("/thumbnail/"):
+                    self.thumbnail(path.rsplit("/", 1)[1], query)
                 elif path.startswith(("/preview/", "/download/")):
                     self.file(path.rsplit("/", 1)[1], path.startswith("/download/"), query)
                 else:
@@ -91,6 +115,48 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.scan_state, 202)
             elif self.command == "POST" and path == "/api/duplicates":
                 self.json(library.duplicates.resolve(text(self.fields(), "source")))
+            elif self.command == "POST" and path == "/api/selection":
+                self.json(selection.describe(library, self.fields()))
+            elif self.command == "POST" and path == "/api/selection/change":
+                self.json(selection.change(library, self.fields()))
+            elif self.command == "POST" and path == "/api/versions":
+                self.json(library.versions.join(self.fields()))
+            elif self.command == "POST" and path == "/api/versions/separate":
+                self.json(library.versions.split(self.fields()))
+            elif self.command == "POST" and path == "/api/layout":
+                library.layout.start()
+                self.json(library.layout.report(), 202)
+            elif self.command == "POST" and path == "/api/integrity":
+                library.integrity.start()
+                self.json(library.integrity.report(), 202)
+            elif self.command == "POST" and path == "/api/files/folder":
+                self.json(library.operations.create(self.fields()), 201)
+            elif self.command == "POST" and path in {"/api/files/move", "/api/files/copy"}:
+                self.json(library.operations.transfer(self.fields(), copy=path.endswith("copy")))
+            elif self.command == "POST" and path == "/api/files/rename":
+                self.json(library.operations.rename(self.fields()))
+            elif self.command == "POST" and path == "/api/files/trash":
+                self.json(library.operations.remove(self.fields()))
+            elif self.command == "POST" and path == "/api/trash":
+                self.json(library.trash.move(self.fields()))
+            elif self.command == "POST" and path == "/api/trash/restore":
+                self.json(library.trash.restore(self.fields()))
+            elif self.command == "DELETE" and path == "/api/trash":
+                self.json(library.trash.empty())
+            elif self.command == "DELETE" and path.startswith("/api/trash/"):
+                self.json(library.trash.empty(path.rsplit("/", 1)[1]))
+            elif self.command == "PUT" and path.startswith("/pictures/"):
+                library.pictures.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
+            elif self.command == "PUT" and path.startswith("/api/models/"):
+                library.models.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
+            elif self.command == "PUT" and path.startswith("/api/sounds/"):
+                library.sounds.store(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
+            elif self.command == "POST" and path.startswith("/api/sounds/"):
+                library.sounds.edit(path.rsplit("/", 1)[1], self.fields())
+                self.json({"saved": True})
             elif self.command == "PUT" and path == "/api/upload":
                 length = int(self.headers.get("Content-Length", "-1"))
                 relative = query.get("path", [""])[0]
@@ -114,6 +180,11 @@ class Handler(BaseHTTPRequestHandler):
             elif self.command == "DELETE" and path.startswith("/api/collections/"):
                 library.delete_collection(path.rsplit("/", 1)[1])
                 self.json({"deleted": True})
+            elif self.command == "POST" and path == "/api/searches":
+                self.json({"id": library.searches.add(self.fields())}, 201)
+            elif self.command == "DELETE" and path.startswith("/api/searches/"):
+                library.searches.delete(path.rsplit("/", 1)[1])
+                self.json({"deleted": True})
             elif self.command == "POST" and path == "/api/links":
                 fields = self.fields()
                 title, url = text(fields, "title"), as_url(text(fields, "url"))
@@ -135,12 +206,33 @@ class Handler(BaseHTTPRequestHandler):
 
     def fields(self):
         length = int(self.headers.get("Content-Length", "0"))
-        if not 0 < length <= 64 * 1024:
+        # A selection can name thousands of assets.
+        if not 0 < length <= 4 * CHUNK:
             raise ValueError("Invalid metadata size.")
         value = json.loads(self.rfile.read(length))
         if not isinstance(value, dict):
             raise ValueError("Invalid metadata.")
         return value
+
+    def thumbnail(self, asset_id, query):
+        """A small preview, or the original as long as there is none."""
+        _, _, item = self.server.library.get(asset_id)
+        if item["group"] == "Audio":
+            if not item.get("sound", {}).get("art"):
+                raise KeyError(asset_id)
+            data = self.server.library.cover(asset_id)
+            self.response(200, data, cover_type(data), "private, max-age=31536000, immutable")
+            return
+        if item["preview"] == "model":
+            data = self.server.library.models.picture(asset_id)
+            self.response(200, data, cover_type(data) or "image/webp", "private, max-age=86400")
+            return
+        data = self.server.library.pictures.small(asset_id)
+        if data is None:
+            self.file(asset_id, False, query)
+        else:
+            # The ID is a checksum of the content, so the preview never changes.
+            self.response(200, data, "image/webp", "private, max-age=31536000, immutable")
 
     def file(self, asset_id, download, query):
         library = self.server.library

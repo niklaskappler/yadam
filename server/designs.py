@@ -2,22 +2,31 @@
 
 from base64 import b64decode
 from contextlib import contextmanager, suppress
+from gzip import GzipFile
 import re
 import shutil
+import struct
 import tempfile
 from zipfile import BadZipFile, ZipFile
 
+from . import photoshop
 from .archives import CHUNK
+from .raster import png
 
 # ZIP containers. The best picture comes first.
 COVERS = {
     **dict.fromkeys(("fig", "jam", "deck"), ("thumbnail.png",)),
     "xd": ("preview.png", "thumbnail.png"),
     "sketch": ("previews/preview.png",),
+    **dict.fromkeys(("pptx", "potx", "ppsx"), ("docProps/thumbnail.jpeg", "docProps/thumbnail.png")),
+    "key": ("preview.jpg", "preview-web.jpg"),
+    "procreate": ("QuickLook/Thumbnail.png",),
+    "mogrt": ("thumb.png",),
 }
 INDESIGN = {"indd", "indt"}
 ILLUSTRATOR = {"ai", "ait"}
-READ = {*COVERS, *INDESIGN, *ILLUSTRATOR}
+DRAWN = {*photoshop.DOCUMENTS, *photoshop.ADD_ONS}
+READ = {*COVERS, *INDESIGN, *ILLUSTRATOR, *DRAWN, "blend"}
 BLOCK = 4096
 MAX_XMP = 64 * CHUNK
 MAX_PAGES = 500
@@ -28,7 +37,7 @@ IMAGE = re.compile(rb"<xmpGImg:image>(.*?)</xmpGImg:image>", re.S)
 SPACE = re.compile(rb"&#x[aAdD];|\s")
 MAX_COVER = 32 * CHUNK
 SIGNATURES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
-UNREADABLE = (OSError, BadZipFile, RuntimeError, NotImplementedError, ValueError)
+UNREADABLE = (OSError, BadZipFile, RuntimeError, NotImplementedError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError, struct.error)
 
 
 def cover_type(data):
@@ -72,11 +81,42 @@ def read_indesign(stream):
     return read_metadata(stream)
 
 
+def read_blender(stream):
+    """Blender writes a small picture near the start. Newer versions compress the file in a way that cannot be read here."""
+    data = stream.read(BLOCK)
+    if data[:2] == b"\x1f\x8b":
+        stream.seek(0)
+        stream = GzipFile(fileobj=stream)
+        data = stream.read(BLOCK)
+    if data[:7] != b"BLENDER" or data[7:8] not in {b"_", b"-"}:
+        return []
+    data += stream.read(CHUNK)
+    order = "<" if data[8:9] == b"v" else ">"
+    head = 20 if data[7:8] == b"_" else 24
+    at = 12
+    while at + head <= len(data):
+        name, size = data[at:at + 4], struct.unpack_from(order + "I", data, at + 4)[0]
+        if name == b"TEST":
+            width, height = struct.unpack_from(order + "2i", data, at + head)
+            pixels = data[at + head + 8:at + head + size]
+            row = width * 4
+            # The lowest row comes first.
+            return [png(width, height, b"".join(pixels[y * row:(y + 1) * row] for y in range(height - 1, -1, -1)), 4)]
+        if name not in {b"REND", b"GLOB"}:
+            return []
+        at += head + size
+    return []
+
+
 def read_pages(ext, stream):
     """The pictures inside a design file. Empty if there are none, as in files from old versions of an app."""
     with suppress(*UNREADABLE):
         if ext in COVERS:
             return read_container(ext, stream)
+        if ext in DRAWN:
+            return photoshop.draw_pictures(ext, stream)
+        if ext == "blend":
+            return read_blender(stream)
         return read_indesign(stream) if ext in INDESIGN else read_metadata(stream)
     return []
 
@@ -97,14 +137,19 @@ def undescribed_design(item):
 
 def describe_design(item, stream):
     """Without a stream the file could not be read, and is only described as far as that allows."""
-    pages = []
+    count = 0
     if stream:
         # Illustrator files are usually also PDFs, with every artboard as a page.
         if item["ext"] in ILLUSTRATOR and stream.read(5) == b"%PDF-":
             item["pdf"] = True
         stream.seek(0)
-        pages = read_pages(item["ext"], stream)
-    item["cover"] = bool(pages)
-    item["preview"] = "image" if pages else ""
-    if len(pages) > 1:
-        item["pages"] = len(pages)
+        if item["ext"] in DRAWN:
+            # Drawing takes a while, so it waits until someone looks.
+            with suppress(*UNREADABLE):
+                count = photoshop.count_pictures(item["ext"], stream)
+        else:
+            count = len(read_pages(item["ext"], stream))
+    item["cover"] = count > 0
+    item["preview"] = "image" if count else ""
+    if count > 1:
+        item["pages"] = count

@@ -8,6 +8,8 @@ export function Dialog({ title, onClose, className = "", children }: { title: st
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
+    // A closed dialog cannot take the focus, so autoFocus comes too early.
+    element.querySelector<HTMLElement>("[data-focus]")?.focus();
     return () => element.close();
   }, []);
   return <dialog ref={dialog} className={className} aria-labelledby={heading}

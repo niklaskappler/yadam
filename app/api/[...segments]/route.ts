@@ -12,7 +12,7 @@ async function proxy(request: NextRequest, { params }: RouteContext<"/api/[...se
   if (!backend) return Response.json({ error: "Archive service is unavailable." }, { status: 503 });
   const segments = (await params).segments;
   const path = segments.map(encodeURIComponent).join("/");
-  const prefix = ["download", "preview"].includes(segments[0]) ? "" : "/api";
+  const prefix = ["download", "preview", "thumbnail"].includes(segments[0]) ? "" : "/api";
   const headers = new Headers();
   for (const name of ["content-type", "content-length", "range"]) {
     const value = request.headers.get(name);

@@ -48,7 +48,9 @@ class DesignsTest(LibraryCase):
                 ("c.jam", {"thumbnail.png": PNG + b"c"}, PNG + b"c"),
                 ("d.xd", both, PNG + b"large"),
                 ("e.xd", {"thumbnail.png": PNG + b"e"}, PNG + b"e"),
-                ("f.sketch", {"previews/preview.png": PNG + b"f"}, PNG + b"f")):
+                ("f.sketch", {"previews/preview.png": PNG + b"f"}, PNG + b"f"),
+                ("g.pptx", {"ppt/presentation.xml": "<p/>", "docProps/thumbnail.jpeg": b"\xff\xd8\xffg"}, b"\xff\xd8\xffg"),
+                ("h.key", {"Index/Document.iwa": "x", "preview.jpg": b"\xff\xd8\xffh"}, b"\xff\xd8\xffh")):
             key, _ = self.add(design(files), name)
             item = self.items(group="Design")[name]
             self.assertEqual((item["preview"], self.library.cover(key)), ("image", expected), name)
@@ -111,7 +113,7 @@ class DesignsTest(LibraryCase):
         self.assertEqual({name: item["preview"] for name, item in items.items()}, {"App.fig": "image", "Web.xd": "image", "Old.fig": ""})
         self.assertEqual(self.library.cover(items["App.fig"]["id"]), PNG + b"app")
         self.assertEqual(self.library.cover(items["Web.xd"]["id"]), PNG + b"web")
-        self.assertEqual(self.library.source(key)["extracted"], ["Assets/Design"])
+        self.assertEqual(self.library.source(key)["extracted"], ["Design/unpacked"])
 
     def test_a_kept_picture_can_be_created_again(self):
         key, _ = self.add(design({"thumbnail.png": PNG}), "a.fig")

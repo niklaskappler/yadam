@@ -44,7 +44,7 @@ class LibraryTest(LibraryCase):
         (unpacked / "Example.ttf").write_bytes(b"font")
         (unpacked / "New.ttf").write_bytes(b"other")
         self.scan_inbox()
-        archive = self.library.archive / "Files" / "Fonts"
+        archive = self.library.archive / "Fonts" / "raw"
         self.assertEqual((archive / "Example.zip").read_bytes(), (source / "Example.zip").read_bytes())
         self.assertFalse((archive / "Example" / "Example.ttf").exists())
         self.assertEqual((archive / "Example" / "New.ttf").read_bytes(), b"other")
@@ -57,8 +57,8 @@ class LibraryTest(LibraryCase):
         older, _ = self.library.add(io.BytesIO(b"first"), 5, path)
         newer, _ = self.library.add(io.BytesIO(b"second"), 6, path)
         self.library.add(io.BytesIO(b"second"), 6, path)
-        self.assertEqual(self.library.detail(older)["archivePath"], "Files/" + path)
-        versions = list((self.library.archive / "Files/Fonts/Example").iterdir())
+        self.assertEqual(self.library.detail(older)["archivePath"], "Documents/raw/" + path)
+        versions = list((self.library.archive / "Documents/raw/Fonts/Example").iterdir())
         self.assertEqual(sorted(file.read_bytes() for file in versions), [b"first", b"second"])
         self.assertEqual(len(self.library.packs[newer]["placements"]), 1)
         with self.assertRaises(ValueError):
@@ -76,27 +76,27 @@ class LibraryTest(LibraryCase):
         self.assertEqual([entry["path"] for entry in view["folders"]], ["Kodak", "Leica", "Leica/Color"])
         leica = self.library.browse({"source": [key], "group": ["Presets"], "folder": ["Leica"]})
         self.assertEqual({item["name"] for item in leica["items"]}, {"M9.xmp", "Mono.xmp"})
-        base = self.library.archive / "Assets/Presets/someone/looks"
+        base = self.library.archive / "Presets/unpacked/someone/looks"
         self.assertEqual((base / "Leica/Color/M9.xmp").read_text(), "<xmp/>")
-        original = self.library.archive / "Files/looks-main.zip"
+        original = self.library.archive / "Presets/raw/looks-main.zip"
         self.assertEqual(original.read_bytes(), data)
         self.assertFalse(original.stat().st_mode & 0o222)
 
     def test_renaming_a_source_moves_its_extracted_files(self):
         key, _ = self.github_pack()
         self.library.edit_source(key, {"name": "Studio/Film"})
-        assets = self.library.archive / "Assets/Presets"
+        assets = self.library.archive / "Presets/unpacked"
         self.assertTrue((assets / "Studio/Film/Leica/Color/M9.xmp").is_file())
         self.assertFalse((assets / "someone").exists())
 
     def test_extraction_stays_inside_the_archive_and_keeps_other_files(self):
         key, _ = self.add_zip("Bad.zip", {"../../escape.xmp": "<a/>", "ok/fine.xmp": "<b/>"})
         for path in self.library.packs[key]["extracted"].values():
-            self.assertTrue((self.library.archive / path).resolve().is_relative_to(self.library.archive / "Assets"))
+            self.assertTrue((self.library.archive / path).resolve().is_relative_to(self.library.archive / "Presets/unpacked"))
         self.assertFalse((self.library.archive.parent / "escape.xmp").exists())
         self.add_zip("One/Same.zip", {"a.xmp": "<one/>"})
         self.add_zip("Two/Same.zip", {"a.xmp": "<two/>"})
-        contents = {path.read_text() for path in (self.library.archive / "Assets/Presets/Same").iterdir()}
+        contents = {path.read_text() for path in (self.library.archive / "Presets/unpacked/Same").iterdir()}
         self.assertEqual(contents, {"<one/>", "<two/>"})
 
     def test_rights_are_validated_and_link_documents(self):

@@ -1,6 +1,6 @@
 """The library: imports files, keeps their records, extracts copies and answers what is in it."""
 
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from datetime import date, datetime, timezone
 from hashlib import sha256
 import json
@@ -15,23 +15,42 @@ from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
 from .archives import CHUNK, CONVERTED, READABLE, convert, sha256_file
+from .audio import describe_sound, read_art, undescribed_sound
 from .designs import describe_design, read_pages, undescribed_design, unpacked
 from .duplicates import Duplicates, needs_context
 from .fields import as_url, strings, text, web_address
-from .files import free_path, write_bytes, write_json
+from .files import free_path, install, write_bytes, write_json
 from .fonts import MAX_FONT, describe_family, describe_font, family_key
-from .formats import APP_OF, GROUP_ORDER, ID, MAIN_GROUPS, TYPES, asset, import_path, name_only, regroup
+from .extras import Extras
+from .formats import APP_OF, AREAS, GROUP_ORDER, ID, LISTED, TYPES, asset, import_path, name_only, regroup
+from .integrity import Integrity
+from .layout import UNPACKED, Layout
+from .models import Models, describe_models
+from .pictures import COLORS, Pictures
+from .operations import Operations
+from .photos import describe_photo, undescribed_photo
 from .presets import describe_preset, describe_set, group_flat_presets, natural, undescribed
+from .reminders import expiring, restrictions
+from .searches import Searches
+from .projects import BUNDLED, find_projects, project_of, shared_folder
+from .selection import refs_of
+from .sounds import CATEGORIES, FACETS, Sounds
 from .sources import EXTRACTED, USAGES, identify, safe_name, safe_part, tidy_folders
+from .trash import Trash, is_hidden
+from .versions import Versions
 
 PAGE_SIZE = 48
 MAX_DUPLICATES = 500
+RECENT = 6
+# Folders that network storage and Windows keep for themselves.
+SYSTEM_FOLDERS = {"#recycle", "#snapshot", "@eadir", "@recycle", "$recycle.bin", "system volume information"}
 MAX_PREVIEW = 128 * CHUNK
 MAX_DESIGN = 1024 * CHUNK
+FAVORITES = "favorites"
 
 
 def item_tags(pack, item):
-    return sorted({*item["inferred"], *pack["tags"], *pack["edits"].get(item["id"], [])}, key=str.casefold)
+    return sorted({*item["inferred"], *item.get("photo", {}).get("keywords", []), *pack["tags"], *pack["edits"].get(item["id"], [])}, key=str.casefold)
 
 
 def parents(folder):
@@ -51,11 +70,22 @@ class Library:
         self.lock = Lock()
         self.extract_lock = Lock()
         self.packs = {}
+        # Counts changes, so that background work knows when to look again.
+        self.revision = 0
+        self.layout = Layout(self)
         self.duplicates = Duplicates(self)
+        self.trash = Trash(self)
+        self.operations = Operations(self)
         self.collections_file = archive / ".yadam" / "collections.json"
         self.collections = {}
         if self.collections_file.exists():
             self.collections = json.loads(self.collections_file.read_text(encoding="utf-8"))
+        self.searches = Searches(self)
+        self.versions = Versions(self)
+        self.integrity = Integrity(self)
+        self.pictures = Pictures(self)
+        self.sounds = Sounds(self)
+        self.models = Models(self)
         self.scan_state = {"running": False}
         manifests = [*archive.glob("[0-9a-f][0-9a-f]/*/metadata.json"),
                      *(archive / ".yadam").glob("[0-9a-f][0-9a-f]/*/metadata.json")]
@@ -83,8 +113,7 @@ class Library:
     def original(self, key, pack):
         placements = [self.archive / path for path in pack.get("placements", {}).values()]
         legacy = self.legacy_directory(key) / "original" / pack["root"]["name"]
-        return next((path for path in placements if path.is_file()
-                     and path.resolve().is_relative_to(self.archive / "Files")), legacy)
+        return next((path for path in placements if path.is_file() and self.layout.raw_root(path)), legacy)
 
     def contents(self, key, pack):
         """The files of an archive. RAR and 7z are read from a ZIP copy, which is made again if it is missing."""
@@ -121,17 +150,17 @@ class Library:
     def save(self, key, pack):
         write_json(self.directory(key) / "metadata.json", pack)
         self.packs[key] = pack
+        self.revision += 1
 
     def store_original(self, staged, relative, key, pack):
         placements = pack.get("placements", {})
         existing = placements.get(relative)
-        files = self.archive / "Files"
-        desired = files / relative
-        if not desired.resolve().is_relative_to(files) or files.is_symlink():
-            raise ValueError("The destination must remain inside the archive's Files folder.")
+        desired = self.layout.desired(pack, relative)
+        if not self.layout.raw_root(desired):
+            raise ValueError("The destination must remain inside the library's folder for originals.")
         if existing:
             saved = self.archive / existing
-            if saved.is_file() and saved.resolve().is_relative_to(files):
+            if saved.is_file() and self.layout.raw_root(saved):
                 with saved.open("rb") as source:
                     if sha256_file(source) == key:
                         return pack
@@ -141,28 +170,9 @@ class Library:
         while True:
             if destination.is_symlink():
                 raise ValueError(f"The archive path is a symbolic link: {destination.relative_to(self.archive)}")
-            try:
-                # The staging directory lives on the archive volume, so a supported hard link installs atomically.
-                os.link(staged, destination)
+            with suppress(FileExistsError):
+                install(staged, destination, key)
                 break
-            except FileExistsError:
-                pass
-            except OSError:
-                try:
-                    target = destination.open("xb")
-                except FileExistsError:
-                    pass
-                else:
-                    try:
-                        with target, staged.open("rb") as source:
-                            shutil.copyfileobj(source, target, CHUNK)
-                        with destination.open("rb") as copied:
-                            if sha256_file(copied) != key:
-                                raise OSError("The archive copy failed verification.")
-                    except BaseException:
-                        destination.unlink(missing_ok=True)
-                        raise
-                    break
             if destination.is_file():
                 with destination.open("rb") as source:
                     if sha256_file(source) == key:
@@ -172,9 +182,6 @@ class Library:
             suffix = desired.suffix.encode("utf-8")[:32].decode("utf-8", errors="ignore")
             mark = key[:12] if version == 1 else f"{key[:12]}-{version}"
             destination = desired.with_name(f"{stem} ({mark}){suffix}")
-        # The original is the untouched base. Everything else can be rebuilt from it.
-        with suppress(OSError):
-            destination.chmod(0o444)
         return {**pack, "origins": list(dict.fromkeys([*pack["origins"], relative])),
                 "placements": {**placements, relative: destination.relative_to(self.archive).as_posix()}}
 
@@ -212,7 +219,7 @@ class Library:
             if not keep and root["ext"] not in READABLE:
                 with self.lock:
                     known = self.packs.get(key)
-                if known and not needs_context(root) and self.original(key, known).is_file():
+                if known and not known.get("trashed") and not needs_context(root) and self.original(key, known).is_file() and not self.integrity.problem(key):
                     return key, False
                 if not known and (twin := self.duplicates.twin(root, checksum, path)):
                     return twin, False
@@ -225,6 +232,12 @@ class Library:
             if undescribed_design(root):
                 with original.open("rb") as stream:
                     describe_design(root, stream)
+            if undescribed_photo(root):
+                with original.open("rb") as stream:
+                    describe_photo(root, stream)
+            if undescribed_sound(root):
+                with original.open("rb") as stream:
+                    describe_sound(root, stream)
             if root["ext"] == "webloc" and length <= 64 * 1024 and not url:
                 with suppress(ValueError, OSError, TypeError, AttributeError, OverflowError):
                     link = plistlib.loads(original.read_bytes())
@@ -248,18 +261,27 @@ class Library:
                 prior = self.packs.get(key)
                 if prior is None and not pack["members"] and "/" in path:
                     # Files added to an existing folder source share its name, rights and notes.
-                    sibling = next((other for other in self.packs.values() if not other["members"]
+                    sibling = next((other for other in self.packs.values() if not other["members"] and not other.get("trashed")
                                     and other["origins"][0].startswith(path.split("/")[0] + "/")), {})
                     pack.update({field: sibling[field] for field in ("name", "rights", "usedIn", "documents", "notes", "tags")
                                  if field in sibling}, source=url or sibling.get("source", ""))
-                updated = self.store_original(original, path, key, prior or pack)
+                known = prior or pack
+                if self.integrity.problem(key):
+                    # The damaged copy stays where it is, but the new one takes its place in the record.
+                    known = {**known, "placements": {}}
+                updated = self.store_original(original, path, key, known)
+                # Adding a file again takes it out of the trash.
+                restored = bool(updated.get("trashed"))
+                if restored:
+                    updated = {field: value for field, value in updated.items() if field != "trashed"}
                 if copy.is_file() and not (self.directory(key) / "contents.zip").exists():
                     self.directory(key).mkdir(parents=True, exist_ok=True)
                     copy.replace(self.directory(key) / "contents.zip")
                 if updated is not prior:
                     self.save(key, updated)
+        self.integrity.repaired(key)
         self.extract(key)
-        return key, prior is None
+        return key, prior is None or restored
 
     def read_members(self, pack, archive):
         key, name = pack["root"]["id"], pack["root"]["name"]
@@ -283,6 +305,8 @@ class Library:
             members.append(item)
         self.describe_presets(members, archive)
         self.describe_designs(members, archive)
+        self.describe_photos(members, archive)
+        self.describe_sounds(members, archive)
         return identify({**pack, "members": members}, archive)
 
     def describe_presets(self, members, archive):
@@ -308,8 +332,30 @@ class Library:
                         with unpacked(stream) as copy:
                             describe_design(item, copy)
 
+    def describe_photos(self, members, archive):
+        entries = archive.infolist()
+        for item in members:
+            if not undescribed_photo(item):
+                continue
+            describe_photo(item, None)
+            if not item.get("locked"):
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
+                    with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
+                        describe_photo(item, stream)
+
+    def describe_sounds(self, members, archive):
+        entries = archive.infolist()
+        for item in members:
+            if not undescribed_sound(item):
+                continue
+            describe_sound(item, None)
+            if not item.get("locked"):
+                with suppress(BadZipFile, RuntimeError, NotImplementedError, OSError, IndexError):
+                    with archive.open(entries[int(item["id"].partition("~")[2])]) as stream:
+                        describe_sound(item, stream)
+
     def cover(self, asset_id, page=1):
-        """A picture inside a design file. All of them are kept, because large files take a while to read."""
+        """A picture inside a design file or a sound. All of them are kept, because large files take a while to read."""
         key, _, item = self.get(asset_id)
         folder = self.directory(key) / "covers"
         name = asset_id.partition("~")[2] or "root"
@@ -317,7 +363,9 @@ class Library:
         if saved.is_file():
             return saved.read_bytes()
         with self.open(asset_id) as stream:
-            if key == asset_id:
+            if item["group"] == "Audio":
+                pages = read_art(item["ext"], stream)
+            elif key == asset_id:
                 pages = read_pages(item["ext"], stream)
             else:
                 with unpacked(stream) as copy:
@@ -331,9 +379,9 @@ class Library:
         return pages[page - 1]
 
     def prepare_contents(self, key, pack):
-        """Describe presets and design files that were imported before Yadam read their contents."""
+        """Describe presets, design files, photos and sounds that were imported before Yadam read their contents."""
         items = pack["members"] or [pack["root"]]
-        if not any(undescribed(item) or undescribed_design(item) for item in items):
+        if not any(undescribed(item) or undescribed_design(item) or undescribed_photo(item) or undescribed_sound(item) for item in items):
             return
         items = [dict(item) for item in items]
         original = self.original(key, pack)
@@ -341,12 +389,18 @@ class Library:
             with self.contents(key, pack) as archive:
                 self.describe_presets(items, archive)
                 self.describe_designs(items, archive)
+                self.describe_photos(items, archive)
+                self.describe_sounds(items, archive)
         else:
             with original.open("rb") as stream:
                 if undescribed(items[0]):
                     describe_preset(items[0], stream)
-                else:
+                elif undescribed_design(items[0]):
                     describe_design(items[0], stream)
+                elif undescribed_sound(items[0]):
+                    describe_sound(items[0], stream)
+                else:
+                    describe_photo(items[0], stream)
         with self.lock:
             self.save(key, {**self.packs[key], **({"members": items} if pack["members"] else {"root": items[0]})})
 
@@ -366,7 +420,12 @@ class Library:
                 self.prepare_contents(key, pack)
             except (OSError, ValueError, BadZipFile) as error:
                 print(f"Could not read {pack['root']['name']}: {error}", flush=True)
-            if not pack["members"] or "extracted" in pack:
+            # Types that became known since then have no copy yet, and the files of templates were sorted by type.
+            projects = find_projects(pack["members"])
+            missing = any((item["group"] in {"Design", "3D", "Add-ons"} or item["id"] in projects) and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])
+                          and (item["id"] not in pack.get("extracted", {}) or item["id"] in projects and not pack["extracted"][item["id"]].startswith("Templates/"))
+                          for item in pack["members"])
+            if not pack["members"] or ("extracted" in pack and not missing):
                 continue
             original = self.original(key, pack)
             try:
@@ -382,37 +441,43 @@ class Library:
                 print(f"Could not prepare {pack['root']['name']}: {error}", flush=True)
 
     def extract(self, key):
-        """Copy a pack's assets to Assets/<type>/<source or family>/, leaving the ZIP as it is."""
+        """Copy a pack's assets to <type>/unpacked/<source or family>/, leaving the ZIP as it is."""
         with self.extract_lock:
             with self.lock:
                 pack = self.packs[key]
                 shared = {path for other, value in self.packs.items() if other != key
                           for path in value.get("extracted", {}).values()}
+            projects = find_projects(pack["members"])
             wanted = [item for item in pack["members"]
-                      if item["group"] in EXTRACTED and item["size"] and not item.get("locked")]
-            if not wanted:
+                      if (item["group"] in EXTRACTED or item["id"] in projects) and item["size"] and not item.get("locked") and not is_hidden(pack, item["id"])]
+            if not wanted and not pack.get("extracted"):
                 return
             folders = tidy_folders(pack["members"])
+            wrapper = shared_folder(pack["members"]) if projects else 0
             before = pack.get("extracted", {})
             after = {}
             missing = sum(item["size"] for item in wanted if item["id"] not in before)
             if missing > shutil.disk_usage(self.archive).free:
                 raise OSError("There is not enough free space to extract this pack.")
-            base = self.archive / "Assets"
-            with self.contents(key, pack) as archive:
-                entries = archive.infolist()
+            with (self.contents(key, pack) if wanted else nullcontext()) as archive:
+                entries = archive.infolist() if archive else []
                 for item in wanted:
-                    if item["group"] == "Fonts":
+                    kind = item["group"]
+                    if item["id"] in projects:
+                        # A template only works while its files are where its pages expect them.
+                        kind = "Templates"
+                        place = [safe_name(pack["name"]), *map(safe_part, PurePosixPath(item["path"]).parent.parts[wrapper:])]
+                    elif kind == "Fonts":
                         place = [safe_part(item["fontFamily"])]
                     else:
                         place = [safe_name(pack["name"]), *map(safe_part, filter(None, folders[item["id"]].split("/")))]
-                    desired = base.joinpath(item["group"], *place, safe_part(item["name"]))
+                    desired = self.archive.joinpath(kind, UNPACKED, *place, safe_part(item["name"]))
                     old = self.archive / before[item["id"]] if item["id"] in before else None
                     if old == desired and old.is_file():
                         after[item["id"]] = before[item["id"]]
                         continue
-                    if not desired.resolve().is_relative_to(base):
-                        raise ValueError("The extracted files must remain inside the archive's Assets folder.")
+                    if not self.layout.unpacked_root(desired):
+                        raise ValueError("The extracted files must remain inside the library's folder for unpacked files.")
                     desired.parent.mkdir(parents=True, exist_ok=True)
                     with suppress(BadZipFile, RuntimeError, NotImplementedError):
                         with tempfile.NamedTemporaryFile(dir=desired.parent, prefix=".extract-", delete=False) as out:
@@ -433,16 +498,10 @@ class Library:
                 self.save(key, {**self.packs[key], "extracted": after})
             for path in set(before.values()) - set(after.values()) - shared:
                 stale = self.archive / path
-                if not stale.resolve().is_relative_to(base):
+                if not self.layout.unpacked_root(stale):
                     continue
                 stale.unlink(missing_ok=True)
-                for parent in stale.parents:
-                    if parent == base:
-                        break
-                    try:
-                        parent.rmdir()
-                    except OSError:
-                        break
+                self.layout.prune([stale], self.layout.unpacked_root)
 
     def scan(self):
         def run():
@@ -456,7 +515,7 @@ class Library:
                     return (0 if ext in READABLE else 2 if TYPES.get(ext) == "Documents" else 1, path)
                 for path in sorted(self.inbox.rglob("*"), key=order):
                     relative = path.relative_to(self.inbox)
-                    if any(part.startswith(".") for part in relative.parts) or path.is_symlink() or not path.is_file():
+                    if any(part.startswith(".") or part.casefold() in SYSTEM_FOLDERS for part in relative.parts) or path.is_symlink() or not path.is_file():
                         continue
                     try:
                         with path.open("rb") as source:
@@ -498,6 +557,8 @@ class Library:
         sources = {}
         grouped = {}
         for key, pack in packs:
+            if pack.get("trashed"):
+                continue
             origin = PurePosixPath(pack["origins"][0])
             if pack["members"]:
                 source_id, name = key, pack.get("name") or pack["root"]["name"]
@@ -514,9 +575,12 @@ class Library:
             grouped.setdefault(source_id, []).extend((key, pack, item) for item in items)
         result = []
         for source_id, rows in grouped.items():
+            sources[source_id]["projects"] = find_projects([item for _, _, item in rows])
             folders = tidy_folders([item for _, _, item in rows])
             group_flat_presets([item for _, _, item in rows if item["group"] == "Presets"], folders)
             for key, pack, item in rows:
+                if is_hidden(pack, item["id"]):
+                    continue
                 folder = item["fontFamily"] if item["group"] == "Fonts" else folders[item["id"]]
                 result.append((sources[source_id], key, pack, item, folder))
         return sources, result
@@ -556,29 +620,45 @@ class Library:
 
     def detail(self, asset_id):
         key, pack, item = self.get(asset_id)
-        members = pack["members"]
-        companion = next((candidate["id"] for candidate in members
-                          if candidate["preview"] in {"image", "pdf"} and candidate["id"] != asset_id
-                          and candidate["path"].rsplit(".", 1)[0] == item["path"].rsplit(".", 1)[0]), "")
         _, rows = self.entries()
+        versions = self.versions.find(rows).get(asset_id, [])
+        by_id = {row["id"]: (owner, row) for _, _, owner, row, _ in rows if row["id"] in versions}
         source_id, folder = next(((source["id"], folder) for source, _, _, row, folder in rows
                                   if row["id"] == asset_id), (key, ""))
+        companion = None if item["preview"] else self.companion(item, [row for source, _, _, row, _ in rows if source["id"] == source_id])
         family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
         refs = {asset_id, *(["family:" + family] if family else []),
-                *(["set:" + source_id] if item["group"] == "Presets" else [])}
+                *(["set:" + source_id] if item["group"] == "Presets" else []), "source:" + source_id}
         with self.lock:
             within = [{"id": entry_id, "name": entry["name"]} for entry_id, entry in self.collections.items()
                       if refs & set(entry["items"])]
-        return {**{field: value for field, value in item.items() if field != "cover"}, "source": self.source(source_id), "folder": folder, "collections": within,
+        return {**{field: value for field, value in item.items() if field not in {"cover", "sound"}}, "source": self.source(source_id), "folder": folder, "collections": within,
                 "tags": pack["edits"].get(asset_id, []) if key != asset_id else pack["tags"],
                 "archivePath": pack.get("extracted", {}).get(asset_id) or next(iter(pack.get("placements", {}).values()), ""),
-                "companion": companion}
+                "companion": companion,
+                "colors": self.pictures.colors(asset_id),
+                **({"sound": self.sounds.details(pack, item)} if item["group"] == "Audio" else {}),
+                **({"model": self.models.facts(asset_id)} if item["preview"] == "model" else {}),
+                "versions": [{**{field: by_id[version][1][field] for field in ("id", "name", "ext", "group", "size", "preview", "locked", "pdf", "pages") if field in by_id[version][1]},
+                              "added": by_id[version][0].get("added", "")} for version in versions]}
+
+    @staticmethod
+    def companion(item, others):
+        """A picture or video that shows what is in a file, for files that cannot be shown themselves."""
+        own = next((PurePosixPath(other["path"]) for other in others if other["id"] == item["id"]), PurePosixPath(item["path"]))
+        shown = [(PurePosixPath(other["path"]), other) for other in others if other["preview"] in {"image", "pdf", "video"} and not other.get("locked")]
+        found = next((other for path, other in shown if path.with_suffix("") == own.with_suffix("")), None)
+        if not found and item["group"] == "Adobe":
+            # Templates for After Effects and Premiere often come with one preview for the whole pack.
+            near = [(-len(path.parent.parts), other) for path, other in shown if other["name"].casefold().startswith("preview") and own.is_relative_to(path.parent)]
+            found = min(near, key=lambda entry: entry[0])[1] if near else None
+        return found and {"id": found["id"], "preview": found["preview"]}
 
     def font_family(self, key):
         with self.lock:
             packs = list(self.packs.values())
         variants = [item for pack in packs for item in (pack["root"], *pack["members"])
-                    if item.get("fontFamily") and family_key(item["fontFamily"]) == key]
+                    if item.get("fontFamily") and family_key(item["fontFamily"]) == key and not is_hidden(pack, item["id"])]
         if not variants:
             raise KeyError(key)
         described = describe_family(key, variants, variants)
@@ -587,24 +667,45 @@ class Library:
     def overview(self):
         sources, rows = self.entries()
         groups = {}
+        with self.lock:
+            along = Extras(self.collections)
+        extras = {}
+        apps = {}
+        recent = {}
         tags = {}
         counts = {source_id: {} for source_id in sources}
         packs = {}
-        for source, _, pack, item, _ in rows:
+        refs = set()
+        versions = self.versions.find(rows)
+        for source, key, pack, item, folder in rows:
+            refs |= refs_of(source, item)
             kind = item["group"]
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
-            unit = family or item["id"]
+            unit = family or versions.get(item["id"], [item["id"]])[0]
+            if kind in BUNDLED and (project := project_of(source, item)):
+                kind, unit = "Templates", "project:" + project["id"]
             counts[source["id"]].setdefault(kind, set()).add(unit)
-            groups.setdefault(kind, set()).add(unit)
+            (extras if kind == item["group"] and along.has(key, pack, item) else groups).setdefault(kind, set()).add(unit)
+            if item["ext"] in APP_OF and kind == item["group"]:
+                apps.setdefault(APP_OF[item["ext"]], set()).add(unit)
+            if source["id"] not in recent and not item.get("locked") and (item["preview"] in {"image", "video", "font"} or item["preview"] == "model" and self.models.facts(item["id"])):
+                recent[source["id"]] = (source, pack, item, folder)
             packs.setdefault(source["id"], pack)
             for tag in item_tags(pack, item):
                 tags.setdefault(tag, set()).add(unit)
         with self.lock:
             collections = [{"id": key, "name": value["name"], "description": value["description"],
-                            "count": len(value["items"])} for key, value in self.collections.items()]
+                            "count": len(refs & set(value["items"]))} for key, value in self.collections.items()
+                           if key != FAVORITES or refs & set(value["items"])]
+            favorites = self.collections.get(FAVORITES, {}).get("items", [])
         return {
             "files": len(rows),
+            "trash": self.trash.count(),
             "groups": {kind: len(units) for kind, units in groups.items()},
+            "extras": {kind: len(units) for kind, units in extras.items()},
+            "apps": {app: len(units) for app, units in apps.items()},
+            "recent": [{"id": entry[0]["id"], "name": entry[0]["name"], "item": self.summary(*entry)}
+                       for entry in sorted(recent.values(), key=lambda entry: entry[0]["added"], reverse=True)[:RECENT]],
             "tags": {tag: len(units) for tag, units in sorted(tags.items())},
             "sources": sorted(({
                 "id": source["id"], "name": source["name"], "added": source["added"],
@@ -612,7 +713,10 @@ class Library:
                 "rights": packs[source["id"]].get("rights", {}),
                 "detected": packs[source["id"]].get("detected", {}),
             } for source in sources.values() if not source["single"]), key=lambda source: source["name"].casefold()),
-            "collections": sorted(collections, key=lambda entry: entry["name"].casefold()),
+            "collections": sorted(collections, key=lambda entry: (entry["id"] != FAVORITES, entry["name"].casefold())),
+            "favorites": favorites,
+            "searches": self.searches.list(),
+            "expiring": expiring(rows),
         }
 
     tags = staticmethod(item_tags)
@@ -620,9 +724,13 @@ class Library:
     def summary(self, source, pack, item, folder):
         """An asset as lists show it."""
         rights = pack.get("rights", {})
-        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover"}}
+        result = {field: value for field, value in item.items() if field not in {"fontDetails", "path", "inferred", "cover", "photo", "sound"}}
         result.update(tags=item_tags(pack, item), folder=folder, source={field: source[field] for field in ("id", "name", "single")},
                       usage=rights.get("usage", ""), expires=rights.get("expires", ""))
+        if item["group"] == "Audio":
+            result["sound"] = self.sounds.details(pack, item)
+        if item["preview"] == "model":
+            result["drawn"] = self.models.facts(item["id"]) is not None
         if item.get("fontDetails"):
             details = item["fontDetails"]
             result["credit"] = details.get("Designer") or details.get("Manufacturer") or ""
@@ -634,7 +742,13 @@ class Library:
         def param(name):
             return query.get(name, [""])[0]
         search = param("q").casefold().split()
-        group, source_id, folder, tag, usage, app = (param(name) for name in ("group", "source", "folder", "tag", "usage", "app"))
+        area = AREAS.get(param("area"))
+        group, source_id, folder, tag, usage, app, camera, year, color, similar = (
+            param(name) for name in ("group", "source", "folder", "tag", "usage", "app", "camera", "year", "color", "similar"))
+        project_id = param("project")
+        inside = {}
+        likeness = self.pictures.similar(similar) if similar else {}
+        example = self.get(similar)[2] if similar else None
         try:
             page = max(1, int(param("page") or 1))
         except ValueError:
@@ -643,48 +757,110 @@ class Library:
         collection = None
         if param("collection"):
             with self.lock:
-                collection = self.collections[param("collection")]
-        refs = set(collection["items"]) if collection else set()
+                collection = self.collections.get(param("collection"))
+                if not collection and param("collection") != FAVORITES:
+                    raise KeyError(param("collection"))
+                collection = collection or {"name": "Favorites", "description": "", "items": []}
+        # Assets in the trash keep their place in a collection, but do not count.
+        refs = set(collection["items"]) & set().union(*(refs_of(row[0], row[3]) for row in rows)) if collection else set()
         matches = []
         families = {}
         matching_families = {}
         preset_totals = {}
         matching_presets = {}
-        groups, sources, folders, tags, usages, apps = {}, {}, {}, {}, {}, {}
+        matching_projects = {}
+        model_totals = {}
+        matching_models = {}
+        groups, sources, folders, tags, usages, apps, cameras, years, colors = {}, {}, {}, {}, {}, {}, {}, {}, {}
+        chosen_sound = {facet: value for facet in FACETS if (value := param(facet))}
+        sounds = {facet: {} for facet in FACETS}
+        rights = []
+        versions = self.versions.find(rows)
+        shown = {}
+        # Whoever asks for something in particular sees all of it.
+        in_general = (group or area) and not (source_id or project_id or collection or similar or search or tag)
+        with self.lock:
+            along = Extras(self.collections)
+        extras = set()
         for source, key, pack, item, place in rows:
             if source_id and source["id"] != source_id:
                 continue
+            if similar and item["id"] not in likeness:
+                continue
+            project = project_of(source, item)
+            if project_id:
+                if not project or project["id"] != project_id:
+                    continue
+                inside = {"id": project_id, "name": project["name"] or source["name"], "source": {field: source[field] for field in ("id", "name", "single")}}
             family = family_key(item["fontFamily"]) if item.get("fontFamily") else ""
             kind = item["group"]
             in_set = kind == "Presets" and not source["single"]
             if in_set:
                 preset_totals[source["id"]] = preset_totals.get(source["id"], 0) + 1
-            if collection and not refs & {item["id"], "family:" + family, "set:" + source["id"] if in_set else ""}:
+            in_models = kind == "3D" and bool(pack["members"])
+            if in_models:
+                model_totals[source["id"]] = model_totals.get(source["id"], 0) + 1
+            if collection and not refs & {item["id"], "source:" + source["id"], "family:" + family, "set:" + source["id"] if in_set else "",
+                                              "project:" + project["id"] if project else ""}:
                 continue
-            unit = family or item["id"]
+            unit = family or versions.get(item["id"], [item["id"]])[0]
+            # A template is one entry, unless someone looks into it or collected one of its files.
+            bundled = project and kind in BUNDLED and not project_id and not similar and not (collection and not refs & {"project:" + project["id"], "source:" + source["id"]})
+            if bundled:
+                kind, unit = "Templates", "project:" + project["id"]
+            wanted = kind not in LISTED if group == "Files" else kind == group if group else not area or kind in area
+            if in_general and wanted and not bundled and along.has(key, pack, item):
+                extras.add(unit)
+                if not param("extras"):
+                    continue
+            if collection:
+                rights.append((pack.get("rights", {}).get("usage", ""), pack.get("rights", {}).get("expires", "")))
+            photo = item.get("photo", {})
             result = self.summary(source, pack, item, place)
             own_tags = result["tags"]
+            sound = result.get("sound")
             if family:
                 families.setdefault(family, []).append(result)
             haystack = " ".join([source["name"], pack["root"]["name"], pack["source"], pack["notes"], item["path"], kind,
-                                 item.get("fontFamily", ""), item.get("fontStyle", ""), *own_tags]).casefold()
+                                 item.get("fontFamily", ""), item.get("fontStyle", ""), photo.get("camera", ""), photo.get("lens", ""), *own_tags,
+                                 *([sound["title"], sound["artist"], sound["album"], *(name for category in CATEGORIES for name in sound[category])] if sound else [])]).casefold()
             if not all(word in haystack for word in search):
                 continue
             own_app = APP_OF.get(item["ext"], "")
-            if (not group or (kind not in MAIN_GROUPS if group == "Files" else kind == group)) and (not app or app == own_app):
+            if wanted and (not app or app == own_app):
                 usages.setdefault(result["usage"] or "none", set()).add(unit)
             if usage and (result["usage"] or "none") != usage:
                 continue
             # Each facet counts what choosing it would show, so it ignores its own current choice.
             groups.setdefault(kind, set()).add(unit)
-            if group and (kind in MAIN_GROUPS if group == "Files" else kind != group):
+            if not wanted:
                 continue
             if own_app:
                 apps.setdefault(own_app, set()).add(unit)
             if app and app != own_app:
                 continue
+            taken = photo.get("taken", "")[:4]
+            for value, chosen, counts in ((photo.get("camera", ""), not year or year == taken, cameras),
+                                          (taken, not camera or camera == photo.get("camera"), years)):
+                if value and chosen:
+                    counts.setdefault(value, set()).add(unit)
+            if (camera and camera != photo.get("camera")) or (year and year != taken):
+                continue
+            own_facets = self.sounds.facets(sound) if sound else {}
+            missed = [facet for facet, value in chosen_sound.items() if value not in own_facets.get(facet, [])]
+            for facet, names in own_facets.items():
+                if not set(missed) - {facet}:
+                    for name in names:
+                        sounds[facet].setdefault(name, set()).add(unit)
+            if missed:
+                continue
+            own_colors = {} if bundled else self.pictures.colors(item["id"])
+            for name in own_colors:
+                colors.setdefault(name, set()).add(unit)
+            if color and color not in own_colors:
+                continue
             sources.setdefault((source["name"], source["id"]), set()).add(unit)
-            for path in ([place] if family else parents(place)):
+            for path in ([] if bundled else [place] if family else parents(place)):
                 folders.setdefault(path, set()).add(unit)
             for name in own_tags:
                 tags.setdefault(name, set()).add(unit)
@@ -692,20 +868,31 @@ class Library:
                 continue
             if tag and tag not in own_tags:
                 continue
-            if family:
+            if bundled:
+                matching_projects.setdefault(unit, (project, result))
+            elif family:
                 matching_families.setdefault(family, []).append(result)
             elif in_set and not source_id:
                 matching_presets.setdefault(source["id"], []).append(result)
+            elif in_models and not source_id and not project_id and not similar:
+                matching_models.setdefault(source["id"], (pack, []))[1].append(result)
+            elif item["id"] in versions:
+                shown[item["id"]] = {**result, "versions": len(versions[item["id"]])}
             else:
                 matches.append(result)
         for family, candidates in matching_families.items():
             matches.append(describe_family(family, families[family], candidates))
+        # The newest version that matches stands for the others.
+        matches.extend(result for asset_id, result in shown.items() if next(version for version in versions[asset_id] if version in shown) == asset_id)
+        matches.extend({"id": unit, "name": project["name"] or result["source"]["name"], "group": "Templates", "ext": "", "folder": "",
+                        **{field: result[field] for field in ("source", "usage", "expires")},
+                        "project": {field: project[field] for field in ("id", "files", "pages", "cover")}} for unit, (project, result) in matching_projects.items())
         found = len(matches)
         sets = 0
         for key, presets in matching_presets.items():
             found += len(presets)
             # A pack is one entry while all of it matches. Otherwise the matching presets are what was asked for.
-            if len(presets) == preset_totals[key] and (not collection or "set:" + key in refs):
+            if len(presets) == preset_totals[key] and (not collection or refs & {"set:" + key, "source:" + key}):
                 sets += 1
                 matches.append({"id": "set:" + key, "name": every_source[key]["name"], "group": "Presets", "ext": "", "folder": "",
                                 **{field: presets[0][field] for field in ("source", "usage", "expires")},
@@ -713,13 +900,27 @@ class Library:
             else:
                 matches.extend(presets)
 
+        for key, (pack, models) in matching_models.items():
+            found += len(models)
+            # The same rule as for presets. A single model is no pack.
+            if 1 < len(models) == model_totals[key] and (not collection or "source:" + key in refs):
+                sets += 1
+                matches.append({"id": "source:" + key, "name": every_source[key]["name"], "group": "3D", "ext": "", "folder": "",
+                                **{field: models[0][field] for field in ("source", "usage", "expires")},
+                                "models": describe_models(key, models, pack)})
+            else:
+                matches.extend(models)
+
         def order(item):
             loose_set = item["group"] == "Presets" and not source_id and not item.get("set")
-            return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), loose_set and 1 + item["source"]["single"],
+            # The best match comes first when looking for something in particular.
+            rank = likeness.get(item["id"], 0) if similar else -self.pictures.colors(item["id"]).get(color, 0) if color else 0
+            return (GROUP_ORDER.get(item["group"], len(GROUP_ORDER)), rank, loose_set and 1 + item["source"]["single"],
                     natural(item["source"]["name"]) if loose_set and not item["source"]["single"] else [],
-                    natural(item["folder"]) if (source_id or loose_set) and not item.get("family") else [],
+                    natural(item["folder"]) if (source_id or project_id or loose_set) and not item.get("family") else [],
                     # Files that can only be listed would tear the gallery apart.
-                    item["group"] == "Design" and not item["preview"],
+                    item["group"] == "3D" and "models" not in item,
+                    item["group"] in {"Design", "3D", "Add-ons"} and "models" not in item and not item["preview"] or item["group"] == "Templates" and "project" not in item,
                     natural(item.get("family", {}).get("name", item["name"])), item["id"])
         matches.sort(key=order)
         start = (page - 1) * PAGE_SIZE
@@ -733,9 +934,16 @@ class Library:
                             for path, units in sorted(folders.items(), key=lambda entry: [natural(part) for part in entry[0].split("/")]) if path],
                 "tags": {name: len(units) for name, units in sorted(tags.items())},
                 "apps": {name: len(units) for name, units in sorted(apps.items())},
+                "colors": {name: len(colors[name]) for name in COLORS if name in colors},
+                "sounds": {facet: {name: len(units[name]) for name in self.sounds.order(facet, units)} for facet, units in sounds.items()},
+                "project": inside or None,
+                "extras": len(extras),
+                "similar": example and {"id": similar, "name": example["name"]},
+                "cameras": {name: len(units) for name, units in sorted(cameras.items(), key=lambda entry: entry[0].casefold())},
+                "years": {name: len(units) for name, units in sorted(years.items(), reverse=True)},
                 "usages": {name: len(units) for name, units in usages.items()},
                 "collection": collection and {"id": param("collection"), "name": collection["name"],
-                                              "description": collection["description"], "count": len(refs)}}
+                                              "description": collection["description"], "count": len(refs), "restrictions": restrictions(rights)}}
 
     def edit(self, asset_id, fields):
         self.get(asset_id)
@@ -790,28 +998,30 @@ class Library:
                 if pack.get(field) and target.get(field) and pack[field] != target[field]:
                     return "Its rights or source link differ from the archive's."
             files = [self.archive / path for path in pack.get("placements", {}).values()]
-            if not files or not all(path.resolve().is_relative_to(self.archive / "Files") for path in files):
+            if not files or not all(map(self.layout.raw_root, files)):
                 return "It is stored in the layout of an earlier version."
             notes = target["notes"] if pack["notes"] in target["notes"] else f"{target['notes']}\n{pack['notes']}".strip()
             tags = list(dict.fromkeys([*target["edits"].get(member_id, []), *pack["tags"]]))
             self.save(archive_key, {**target, **{field: pack[field] for field in ("rights", "source") if pack.get(field)}, "notes": notes,
                                     "usedIn": list(dict.fromkeys([*target.get("usedIn", []), *pack.get("usedIn", [])])),
                                     "documents": list(dict.fromkeys([*target.get("documents", []), *pack.get("documents", [])])),
+                                    **({"sounds": {**target.get("sounds", {}), member_id: pack["sounds"][key]}} if key in pack.get("sounds", {}) else {}),
                                     "edits": {**target["edits"], **({member_id: tags} if tags else {})}})
             self.replace_reference(key, member_id)
             (self.directory(key) / "metadata.json").unlink()
-            shutil.rmtree(self.directory(key) / "covers", ignore_errors=True)
+            for folder in ("covers", "small"):
+                shutil.rmtree(self.directory(key) / folder, ignore_errors=True)
             del self.packs[key]
             for path in files:
                 path.unlink(missing_ok=True)
-            for folder in [self.directory(key), *(parent for path in files for parent in path.parents if parent.is_relative_to(self.archive / "Files"))]:
-                # Only empty folders can be removed this way.
-                if folder != self.archive / "Files":
-                    with suppress(OSError):
-                        folder.rmdir()
+            # Only an empty folder can be removed this way.
+            with suppress(OSError):
+                self.directory(key).rmdir()
+            self.layout.prune(files, self.layout.raw_root)
         return ""
 
     def replace_reference(self, before, after):
+        self.versions.replace(before, after)
         if any(before in entry["items"] for entry in self.collections.values()):
             self.save_collections({key: {**entry, "items": list(dict.fromkeys(after if item == before else item for item in entry["items"]))}
                                    for key, entry in self.collections.items()})
@@ -840,7 +1050,7 @@ class Library:
 
     def edit_collection(self, key, fields):
         with self.lock:
-            entry = self.collections[key]
+            entry = self.collections.get(key) or ({"name": "Favorites", "description": "", "items": []} if key == FAVORITES else self.collections[key])
             removed = set(strings(fields, "remove"))
             items = [item for item in dict.fromkeys([*entry["items"], *strings(fields, "add")]) if item not in removed]
             self.save_collections({**self.collections, key: {

@@ -54,8 +54,8 @@ class ArchivesInTheLibraryTest(LibraryCase):
         view = self.library.browse({"source": [key]})
         self.assertEqual({(item["name"], unicodedata.normalize("NFC", item["folder"])) for item in view["items"]},
                          {("a.xmp", "Größe"), ("b.xmp", "")})
-        self.assertEqual((self.library.archive / "Files/pack.7z").read_bytes(), data)
-        self.assertTrue((self.library.archive / "Assets/Presets/pack/b.xmp").is_file())
+        self.assertEqual((self.library.archive / "Presets/raw/pack.7z").read_bytes(), data)
+        self.assertTrue((self.library.archive / "Presets/unpacked/pack/b.xmp").is_file())
         (self.library.directory(key) / "contents.zip").unlink()
         with self.library.open(view["items"][0]["id"]) as stream:
             self.assertIn(stream.read(), {b"<a/>", b"<b/>"})

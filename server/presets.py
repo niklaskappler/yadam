@@ -6,6 +6,8 @@ import re
 
 TEMPLATE_TYPE = re.compile(rb'\btype\s*=\s*"(\w+)"')
 MAX_PRESET = 2 * 1024 * 1024
+LUTS = {"cube", "3dl"}
+MAX_LUT = 16 * 1024 * 1024
 MAX_HEADER = 256 * 1024
 MAX_COVERS = 6
 LOOK = re.compile(r"<crs:Look\b.*?(?:</crs:Look>|\Z)", re.S)
@@ -73,8 +75,8 @@ def chapters(places):
 def covers(presets, parts):
     """A few presets that show the range of a pack, taken from as many chapters as possible."""
     # Reset presets come last, since they leave a photo as it is.
-    usable = sorted((item for item in presets if (item["ext"] == "xmp" or item.get("develop"))
-                     and not item.get("locked") and 0 < item["size"] <= MAX_PRESET),
+    usable = sorted((item for item in presets if (item["ext"] in {"xmp", *LUTS} or item.get("develop"))
+                     and not item.get("locked") and 0 < item["size"] <= (MAX_LUT if item["ext"] in LUTS else MAX_PRESET)),
                     key=lambda item: (natural(item["folder"]), "reset" in item["name"].casefold(), natural(item["name"])))
     rows = [[item for item in usable if (item["folder"] + "/").startswith(part["path"] + "/")] for part in parts]
     rows = [row for row in rows if row] or [usable]

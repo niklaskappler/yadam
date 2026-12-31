@@ -18,7 +18,7 @@ Activate fonts on demand and place presets in Lightroom's folder, straight from 
 
 ## Better previews
 
-Waveforms for audio and scrubbing for video.
+Scrubbing for video, playing AIFF files, 3D models with Draco compression, and Photoshop shapes and styles.
 
 ## Archives inside archives
 

@@ -9,7 +9,7 @@ updates:
       default-days: 7
     groups:
       app:
-        patterns: ["next", "react", "react-dom"]
+        patterns: ["next", "react", "react-dom", "sharp"]
 
   - package-ecosystem: github-actions
     directory: /

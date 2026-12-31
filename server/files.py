@@ -1,10 +1,13 @@
 """Write to the archive without ever leaving a half-written or overwritten file behind."""
 
+from contextlib import suppress
 import json
+import os
 from pathlib import Path
+import shutil
 import tempfile
 
-from .archives import sha256_file
+from .archives import CHUNK, sha256_file
 
 
 def write_json(path, data):
@@ -29,6 +32,29 @@ def write_bytes(path, data):
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)
+
+
+def install(source, target, key):
+    """Put an original in place, or raise FileExistsError. Where the disk allows it, both names share the same data."""
+    try:
+        os.link(source, target)
+    except FileExistsError:
+        raise
+    except OSError:
+        with target.open("xb") as out:
+            try:
+                with source.open("rb") as stream:
+                    shutil.copyfileobj(stream, out, CHUNK)
+                out.close()
+                with target.open("rb") as copied:
+                    if sha256_file(copied) != key:
+                        raise OSError(f"The copy of {source.name} failed verification.")
+            except BaseException:
+                target.unlink(missing_ok=True)
+                raise
+    # The original is the untouched base. Everything else can be rebuilt from it.
+    with suppress(OSError):
+        target.chmod(0o444)
 
 
 def free_path(staged, desired, key):

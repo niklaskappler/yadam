@@ -32,7 +32,7 @@ class DuplicatesInTheLibraryTest(LibraryCase):
         first, added = add(b"<gold2/>", "Mine/Gold.xmp")
         self.assertTrue(added)
         self.assertEqual(add(b"<gold2/>", "Other/Copy.xmp"), (first, False))
-        self.assertFalse((self.library.archive / "Files/Other").exists())
+        self.assertFalse((self.library.archive / "Presets/raw/Other").exists())
         # The same license in another folder is kept. In an unpacked copy of the archive it is a duplicate.
         license_text = b"Creative Commons Attribution 4.0 International"
         self.assertTrue(add(license_text, "Mine/LICENSE")[1])
@@ -59,8 +59,8 @@ class DuplicatesInTheLibraryTest(LibraryCase):
         self.assertEqual(library.duplicates.report(), [])
         view = library.browse({"collection": [single]})
         self.assertEqual((view["items"][0]["source"]["id"], view["items"][0]["tags"]), (key, ["Favorite"]))
-        left = {path.relative_to(library.archive / "Files").as_posix() for path in (library.archive / "Files").rglob("*") if path.is_file()}
-        self.assertEqual(left, {"pack.zip", "Mine/Pack/own.xmp", "Mine/Other/README.txt"})
+        left = {path.relative_to(library.archive).as_posix() for path in library.archive.glob("[A-Z]*/raw/**/*") if path.is_file()}
+        self.assertEqual(left, {"Presets/raw/pack.zip", "Presets/raw/Mine/Pack/own.xmp", "Presets/raw/Mine/Other/README.txt"})
 
     def test_duplicates_with_their_own_rights_or_a_damaged_archive_are_kept(self):
         loose, _ = self.library.add(io.BytesIO(b"<a/>"), 4, "Mine/a.xmp")
@@ -70,7 +70,7 @@ class DuplicatesInTheLibraryTest(LibraryCase):
         self.assertEqual(self.library.duplicates.resolve("folder:Mine")["removed"], 0)
         self.library.edit_source(key, {"rights": {"usage": "personal"}})
         self.library.duplicates.report()
-        original = self.library.archive / "Files/pack.zip"
+        original = self.library.archive / "Presets/raw/pack.zip"
         original.chmod(0o644)
         original.write_bytes(b"damaged")
         self.assertEqual(self.library.duplicates.resolve("folder:Mine")["removed"], 0)

@@ -80,6 +80,24 @@ test("the archive service answers what app/types.ts describes", async (context) 
   const rights = { usage: "personal", license: "MIT", holder: "Someone", url: "https://example.com", expires: "2030-01-31" };
   await post("sources/" + pack.id, { rights, documents: [single.id], tags: ["Film"], usedIn: ["Website"], notes: "Bought" });
   const { id: collection } = await post("collections", { name: "Best", add: ["set:" + pack.id, single.id] }) as { id: string };
+  await post("collections/favorites", { add: [loose.id] });
+  await post("searches", { name: "Film", query: "group=Presets&tag=Film" });
+  await post("sources/" + single.id, { rights: { ...rights, expires: "2020-01-31" } });
+  const gif = await upload("dot.gif", "GIF89a\x05\0\x05\0");
+  // The worker does this in the app.
+  await fetch(address.replace("/api/", "/pictures/") + gif.id, { method: "PUT", body: JSON.stringify({ colors: { red: .6 }, layout: Buffer.alloc(192).toString("base64") }) });
+  const song = await upload("Jazz Piano 90bpm.mp3", "sound");
+  await upload("Dark Drums.wav", "not measured");
+  assert.deepEqual((await call("sounds") as string[]).length, 1);
+  await call("sounds/" + song.id, { method: "PUT", body: JSON.stringify({ duration: 12, loudness: null, bpm: 90, key: "A minor", peaks: Buffer.alloc(240).toString("base64") }) });
+  await post("sounds/" + song.id, { mood: ["Calm"] });
+  const model = await upload("Chair/chair.obj", "v 0 0 0");
+  const undrawn = await upload("Chair/seat.stl", "solid");
+  await upload("Chair/chair.mtl", "newmtl wood");
+  await call("models/" + model.id, { method: "PUT", body: JSON.stringify({ triangles: 1, vertices: 3, materials: 1, animations: 0, size: [1, 1, 0], thumbnail: Buffer.from("RIFF").toString("base64") }) });
+  await upload("Furniture.zip", zip({ "chair.stl": "chair", "sofa.stl": "sofa", "preview.svg": "<svg/>" }));
+  const start = await upload("Sites/Shop/index.html", "<h1>Shop</h1>");
+  await upload("Sites/Shop/style.css", "h1 {}");
   const all = await call("assets") as Browse;
   const font = all.items.find((item) => item.family);
   assert.ok(font?.family && all.items.some((item) => item.set), "The sample should hold a family and a pack.");
@@ -90,8 +108,19 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["Browse", all],
     ["Browse", await call("assets?source=" + pack.id)],
     ["Browse", await call("assets?collection=" + collection)],
+    ["Browse", await call("assets?project=" + start.id)],
     ["AssetDetail", await call("assets/" + family.id)],
     ["AssetDetail", await call("assets/" + loose.id)],
+    ["AssetDetail", await call("assets/" + gif.id)],
+    ["Browse", await call("assets?collection=favorites")],
+    ["Browse", await call("assets?group=Images&color=red")],
+    ["Browse", await call("assets?area=Graphics")],
+    ["AssetDetail", await call("assets/" + song.id)],
+    ["AssetDetail", await call("assets/" + model.id)],
+    ["AssetDetail", await call("assets/" + undrawn.id)],
+    ["ModelSource", await call("models/" + model.id)],
+    ["Browse", await call("assets?group=Audio&mood=Calm&length=10 to 60 seconds")],
+    ["Browse", await call("assets?similar=" + gif.id)],
     ["AssetDetail", await call(`assets/${pack.id}~1`)],
     ["Source", await call("sources/" + pack.id)],
     ["Source", await call("sources/" + encodeURIComponent("folder:Mine"))],
@@ -100,7 +129,25 @@ test("the archive service answers what app/types.ts describes", async (context) 
     ["Upload", repeated],
     ["Folder", await call("files?")],
     ["Folder", await call("files?deep=1")],
-    ["Folder", await call("files?source=" + pack.id)],
+    ["Folder", await call("files?path=Presets/raw")],
+    ["Folder", await call("files?path=Images/raw")],
+    ["PathAnswer", await post("files/folder", { path: "Images/raw", name: "New" })],
+    ["Transferred", await post("files/copy", { paths: ["Images/raw/dot.gif"], to: "Images/raw/New" })],
+    ["PathAnswer", await post("files/rename", { path: "Images/raw/New", name: "Dots" })],
+    ["Removed", await post("files/trash", { paths: ["Images/raw/Dots"] })],
+    ["LayoutReport", await call("layout")],
+    ["LayoutReport", await post("layout", {})],
+    ["IntegrityReport", await post("integrity", {})],
+    ["VersionCount", await post("versions", { items: [single.id, gif.id] })],
+    ["AssetDetail", await call("assets/" + gif.id)],
+    ["Browse", await call("assets?group=Images")],
+    ["VersionCount", await post("versions/separate", { items: [gif.id] })],
+    ["Selection", await post("selection", { items: [pack.id + "~1", loose.id] })],
+    ["Trashed", await post("trash", { items: [pack.id + "~1", loose.id, single.id] })],
+    ["TrashItem[]", await call("trash")],
+    ["Overview", await call("overview")],
+    ["Restored", await post("trash/restore", { items: [pack.id + "~1"] })],
+    ["Emptied", await call("trash", { method: "DELETE" })],
     ["Inbox", await call("inbox")],
     ["DuplicateGroup[]", await call("duplicates")],
     ["Resolved", await post("duplicates", { source: "folder:Mine" })],

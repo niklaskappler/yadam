@@ -5,10 +5,8 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { displayName } from "./api";
 import { SelectButton } from "./collections";
 import { PhotoCredit } from "./photo-credit";
-import { readPresetAsset, type Reference, type usePresetReference } from "./preset-preview";
-import { renderPreset } from "./preset-render";
+import { type Look, readLook, type Reference, type usePresetReference } from "./preset-preview";
 import type { FileItem } from "./types";
-import type { ParsedXmp } from "./xmp-settings";
 
 // Tiles render one after another, so scrolling stays responsive while previews fill in.
 let queue = Promise.resolve();
@@ -43,25 +41,25 @@ export function PresetBar({ reference, busy, photoError, changePhoto, choosePhot
   </div>;
 }
 
-export function PresetTile({ item, reference }: { item: FileItem; reference: Reference | null }) {
-  const tile = useRef<HTMLLIElement>(null);
+/** A photo with the settings of a preset. While someone points at it, the part to the left shows the original. */
+export function PresetPicture({ item, reference }: { item: FileItem; reference: Reference | null }) {
+  const frame = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const near = useNear(tile);
-  const [settings, setSettings] = useState<ParsedXmp | null>(null);
+  const near = useNear(frame);
+  const [look, setLook] = useState<{ apply: Look } | null>(null);
   const [error, setError] = useState(item.size ? "" : "This preset file is empty");
   const [ready, setReady] = useState(false);
-  const name = displayName(item);
 
   useEffect(() => {
-    if (!near || settings || error) return;
+    if (!near || look || error) return;
     const abort = new AbortController();
-    readPresetAsset(item, abort.signal).then(({ parsed }) => { if (!abort.signal.aborted) setSettings(parsed); })
+    readLook(item, abort.signal).then((apply) => { if (!abort.signal.aborted) setLook({ apply }); })
       .catch((failure) => { if (!abort.signal.aborted) setError(failure.message); });
     return () => abort.abort();
-  }, [item, near, settings, error]);
+  }, [item, near, look, error]);
   useEffect(() => {
     // Canvases exist only near the viewport, which keeps memory flat in libraries with thousands of presets.
-    if (!near || !settings || !reference) return;
+    if (!near || !look || !reference) return;
     let active = true;
     enqueue(() => {
       if (!active || !canvas.current) return;
@@ -70,22 +68,26 @@ export function PresetTile({ item, reference }: { item: FileItem; reference: Ref
       canvas.current.height = original.height;
       const context = canvas.current.getContext("2d")!;
       const result = context.createImageData(original.width, original.height);
-      renderPreset(original.data, result.data, original.width, settings.values, settings.curves);
+      look.apply(original.data, result.data, original.width);
       context.putImageData(result, 0, 0);
       setReady(true);
     });
     return () => { active = false; setReady(false); };
-  }, [near, settings, reference]);
+  }, [near, look, reference]);
 
-  return <li ref={tile} className="preset-tile">
-    <Link href={"/presets/" + encodeURIComponent(item.id)} prefetch={false} aria-label={`Open ${name}`}
-      onPointerMove={(event) => {
-        const bounds = event.currentTarget.getBoundingClientRect();
-        event.currentTarget.style.setProperty("--split", (event.clientX - bounds.left) / bounds.width * 100 + "%");
-      }}>
-      {error ? <span className="tile-note">{error}</span> : near && <canvas ref={canvas} className={ready ? "ready" : ""} />}
-      {near && ready && reference && <img src={reference.photo.image} alt="" />}
-    </Link>
+  return <span ref={frame} className="preset-picture" onPointerMove={(event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    event.currentTarget.style.setProperty("--split", (event.clientX - bounds.left) / bounds.width * 100 + "%");
+  }}>
+    {error ? <span className="tile-note">{error}</span> : near && <canvas ref={canvas} className={ready ? "ready" : ""} />}
+    {near && ready && reference && <img src={reference.photo.image} alt="" draggable={false} />}
+  </span>;
+}
+
+export function PresetTile({ item, reference }: { item: FileItem; reference: Reference | null }) {
+  const name = displayName(item);
+  return <li className="preset-tile">
+    <Link href={"/presets/" + encodeURIComponent(item.id)} prefetch={false} aria-label={`Open ${name}`}><PresetPicture item={item} reference={reference} /></Link>
     <p title={name}>{name}</p>
     <SelectButton item={item} name={name} />
   </li>;

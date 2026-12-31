@@ -1,9 +1,9 @@
 "use client";
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { request } from "./api";
+import { post, request } from "./api";
 import { livePhoto, type Photo, photoFor, photos } from "./specimen-photos";
-import type { Overview } from "./types";
+import type { Overview, Trashed } from "./types";
 
 interface Specimen {
   /** Null shows the name of the family. */
@@ -29,7 +29,15 @@ interface WorkspaceValue {
   refresh: () => void;
   selected: Set<string>;
   toggleSelected: (ref: string) => void;
+  /** Adds to the selection. */
+  select: (refs: string[]) => void;
   clearSelected: () => void;
+  moveToTrash: (refs: string[]) => Promise<Trashed>;
+  /** Offers to undo what is in the trash now. */
+  showTrashed: (result: Trashed) => void;
+  /** What was moved to the trash last, until the notice is closed. */
+  trashed: Trashed | null;
+  closeTrashed: () => void;
   specimen: Specimen;
   specimenFor: (key: string) => Specimen;
   backgroundFor: (key: string) => Background;
@@ -40,7 +48,7 @@ interface WorkspaceValue {
 }
 export type { Background, Specimen };
 
-const emptyOverview: WorkspaceValue["overview"] = { files: 0, groups: {}, tags: {}, sources: [], collections: [], ready: false };
+const emptyOverview: WorkspaceValue["overview"] = { files: 0, trash: 0, favorites: [], searches: [], expiring: [], groups: {}, extras: {}, apps: {}, recent: [], tags: {}, sources: [], collections: [], ready: false };
 const initialSpecimen: Specimen = { text: null, size: 96, leading: 105, tracking: -10 };
 const nextBackground: Record<BackgroundMode, BackgroundMode> = { photo: "white", white: "black", black: "photo" };
 const Workspace = createContext<WorkspaceValue | null>(null);
@@ -49,6 +57,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [overview, setOverview] = useState(emptyOverview);
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState(() => new Set<string>());
+  const [trashed, setTrashed] = useState<Trashed | null>(null);
   const [specimen, setSpecimen] = useState(initialSpecimen);
   const [familyText, setFamilyText] = useState<Record<string, string | null>>({});
   const [backgrounds, setBackgrounds] = useState<Record<string, Background>>({});
@@ -71,6 +80,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!next.delete(ref)) next.add(ref);
       return next;
     });
+  }
+
+  function showTrashed(result: Trashed) {
+    setTrashed(result);
+    setSelected(new Set<string>());
+    refresh();
+  }
+
+  async function moveToTrash(refs: string[]) {
+    const result = await request<Trashed>("trash", post({ items: refs }));
+    showTrashed(result);
+    return result;
   }
 
   useEffect(() => {
@@ -163,7 +184,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (Object.keys(format).length) updateSpecimen(format);
   }
 
-  return <Workspace.Provider value={{ overview, revision, refresh, selected, toggleSelected, clearSelected: () => setSelected(new Set<string>()), specimen, specimenFor, backgroundFor,
+  return <Workspace.Provider value={{ overview, revision, refresh, selected, toggleSelected, select: (refs) => setSelected((current) => new Set([...current, ...refs])),
+    clearSelected: () => setSelected(new Set<string>()), moveToTrash, showTrashed, trashed, closeTrashed: () => setTrashed(null), specimen, specimenFor, backgroundFor,
     updateSpecimen, updateFamilySpecimen, chooseImage, cycleBackground }}>
     {children}
   </Workspace.Provider>;
