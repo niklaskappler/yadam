@@ -10,7 +10,7 @@ import { RightsDialog, TagsDialog } from "./bulk-edit";
 import { CollectionDialog } from "./collections";
 import { NameDialog, TargetDialog } from "./file-dialogs";
 import { FilePicture, FolderPicture } from "./file-picture";
-import { Disclosure, FolderTree, parentOf, startDrag, useDropTarget } from "./folder-tree";
+import { Disclosure, FolderName, FolderTree, parentOf, startDrag, useDropTarget } from "./folder-tree";
 import { OldFolders } from "./old-folders";
 import { usePlayer } from "./player";
 import { usePaged } from "./paged";
@@ -330,6 +330,7 @@ function Files({ params, link, clipboard, setClipboard, notice, setNotice, trans
             <div className="entry-columns" role="group" aria-label="Sort by">{Object.entries(columns).map(([value, label]) =>
               <Link key={value} href={link({ sort: value === "name" ? "" : value })} scroll={false} aria-current={(sort || "name") === value ? "true" : undefined}>{label}</Link>)}</div>
             <ul className={view === "preview" ? "entry-grid" : undefined}>
+              {path && !deep && <Parent path={parentOf(path)} href={link({ path: parentOf(path), group: "" })} view={view} onDrop={drop} />}
               <Entries folder={data} desk={{ ...desk, reference }} view={view} deep={deep} depth={0} /></ul></>}</WithReference>
           {data.page < data.pages && <p ref={sentinel} className="loading-more">Loading more…</p>}
         </div>
@@ -389,6 +390,19 @@ interface EntriesProps {
   depth: number;
 }
 
+/** The way up, as the first entry. It is no real entry, so it cannot be selected. */
+function Parent({ path, href, view, onDrop }: { path: string; href: string; view: string; onDrop: Desk["drop"] }) {
+  const drop = useDropTarget(path, path.split("/")[1] === "raw", onDrop);
+  const tile = view === "preview";
+  const picture = <span className="file-picture parent-picture" aria-hidden="true">↑</span>;
+  return <li className={tile ? "entry entry-tile" : "entry entry-row"} style={{ "--depth": 0 }} {...drop}>
+    {view === "tree" && <i className="disclosure" />}
+    <Link className="entry-open" href={href} draggable={false} title={`Up to ${nameOf(path) || "Files"}`} aria-label={`Up to ${nameOf(path) || "Files"}`}>
+      {tile ? <>{picture}<span className="entry-label">..</span></> : <span className="entry-name">{picture}<span>..</span></span>}
+    </Link>
+  </li>;
+}
+
 function Entries({ folder, desk, view, deep, depth }: EntriesProps) {
   const entries = [...folder.folders, ...folder.items];
   if (depth) desk.know(entries);
@@ -425,7 +439,7 @@ function Row({ entry, desk, tree, deep, depth }: { entry: Entry; desk: Desk; tre
       {tree && <Disclosure open={unfolded} shown={folder} name={entry.name} onToggle={() => desk.toggle(entry.path)} />}
       <button {...button}>
         <span className="entry-name">{folder ? <FolderPicture folder={entry} /> : <FilePicture item={entry} />}
-          <span>{entry.name}{deep && <small>{parentOf(entry.path).replaceAll("/", " / ")}</small>}</span></span>
+          <span>{folder ? <FolderName folder={entry} /> : entry.name}{deep && <small>{parentOf(entry.path).replaceAll("/", " / ")}</small>}</span></span>
         <span>{folder ? countLabel("Files", entry.count) : entry.ext.toUpperCase()}</span><span>{folder && !entry.count ? "" : sizeLabel(entry.size)}</span>
         <span>{folder ? "" : dateLabel(entry.added)}</span>
       </button>
@@ -438,7 +452,7 @@ function Tile({ entry, desk, deep }: { entry: Entry; desk: Desk; deep: boolean }
   const { row, button } = useEntry(entry, desk);
   return <li className="entry entry-tile" {...row}><button {...button}>
     {isFolder(entry) ? <FolderPicture folder={entry} /> : <FilePicture item={entry} reference={desk.reference} />}
-    <span className="entry-label">{isFolder(entry) ? entry.name : displayName(entry)}
+    <span className="entry-label">{isFolder(entry) ? <FolderName folder={entry} /> : displayName(entry)}
       {(isFolder(entry) || deep) && <small>{isFolder(entry) ? countLabel("Files", entry.count) : parentOf(entry.path).replaceAll("/", " / ")}</small>}</span>
   </button></li>;
 }

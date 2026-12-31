@@ -40,7 +40,10 @@ Yadam keeps every download as an untouched original, organizes what is inside, a
 - **Photo details, favorites and saved searches.** Filter by camera and year, and keep a search for later.
 - **Trash and bulk editing.** Tag, license or remove many files at once, and undo it.
 - **Collections** group assets from any source.
-- **Design files** from Figma, XD, Sketch, InDesign and Illustrator show the preview saved inside them. Filter them by app.
+- **Design files** from Figma, XD, Sketch, InDesign, Illustrator, Photoshop and PowerPoint show the preview saved inside them. Filter them by app.
+- **3D models** in a viewer you can turn, with their textures.
+- **LUTs** on a photo, and **Photoshop add-ons**: brushes, patterns, gradients and swatches.
+- **Website templates** as one entry each, instead of hundreds of loose files.
 - **Audio** with waveforms, a player that goes on from page to page, tempo, key and loudness, and filters by genre, mood, instrument and theme.
 - **Images, vectors and video** are in the same library, with previews.
 - **No database, no lock-in.** The library is a folder you can back up, move and read without Yadam.

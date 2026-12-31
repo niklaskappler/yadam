@@ -60,7 +60,7 @@ Click to select, and double-click to open. Hold Shift or Command (Ctrl on Window
 | Key | Action |
 |---|---|
 | Arrows, with Shift | Go through the files, select a range |
-| Enter, Command ↑ | Open, go to the folder above |
+| Enter, Command ↑ | Open, go to the folder above. The entry `..` does the same. |
 | Command C, X, V | Copy, cut and paste |
 | F2 | Rename |
 | Delete | Move to trash |
@@ -68,8 +68,9 @@ Click to select, and double-click to open. Hold Shift or Command (Ctrl on Window
 
 A few rules keep the library in order:
 
-- The folders for each type, and `raw` and `unpacked` inside them, always stay.
+- The folders for each type, and `raw` and `unpacked` inside them, always stay. `raw` and `unpacked` are marked with a lock.
 - In `raw`, you can create folders, and move, copy, rename and delete whatever you like. Files stay with their type, so a font cannot go into `Images`. Documents can go anywhere.
+- Import website templates as ZIP. They are then unpacked in one piece, in `Templates/unpacked`. The files of a loose folder are sorted by type instead, so its pages do not find their images any more.
 - `unpacked` belongs to your archives. You can move files there to the trash, but not rename or rearrange them. Use collections to group them.
 - Nothing is overwritten. If a name is taken, the new file gets a number.
 - Deleted files go to the trash. If the same file is also in another folder, only the copy is deleted, after Yadam has checked the other one.
@@ -82,10 +83,15 @@ A few rules keep the library in order:
 - **Files** is a file browser for the library folder. See [Files and folders](#files-and-folders).
 - **Fonts:** type directly on a specimen, or type once to preview all fonts. Switch between large specimens and a list. A family page shows every style and its characters.
 - **Presets:** a pack's cover shows up to six of its presets as strips of one photo. Search finds single presets inside packs, and a whole pack can be added to a collection. Inside a pack, each XMP is rendered on one shared photo. Hover to compare it with the original, or use your own photo. Open a preset to adjust it and export an edited copy. Older `.lrtemplate` presets work the same way and can be converted to XMP. Controls from before Lightroom 4 are translated approximately, and local adjustments are not converted. The rendering is an approximation in sRGB. Camera profiles, masks and unsupported settings stay in the XMP.
-- **Design files** show the preview their app saved inside. This works for Figma (`.fig`, `.jam`, `.deck`), Adobe XD, Sketch, InDesign and Illustrator. Photoshop files, and files without a saved preview, are listed by name. Filter by app at the side.
+- **Design files** show the preview their app saved inside. This works for Figma (`.fig`, `.jam`, `.deck`), Adobe XD, Sketch, InDesign and Illustrator. It also works for Photoshop, PowerPoint, Keynote and Procreate. Photoshop files need **Maximize Compatibility**, or only show their small thumbnail. Files without a saved preview are listed by name. Filter by app at the side.
 - **InDesign** files show each page that InDesign saved a preview of. That is often only the first two. For more, open **Preferences > File Handling** in InDesign, turn on **Always Save Preview Images with Documents**, choose all pages and save the file again.
 - **Illustrator** files usually contain a PDF. **Open as PDF** shows all artboards.
 - **Figma** saves only a small one, about 400 pixels in size. For a closer look, export the design as PDF or PNG and add that too.
+- **3D models** open in a viewer: drag to turn, scroll to zoom. This works for glTF, OBJ, FBX, STL, PLY, 3MF, Collada, USDZ and 3DS, with their textures if they were imported together. GLB files with Draco compression cannot be shown. Blender files show the picture that older versions of Blender saved inside. Cinema 4D, 3ds Max and Maya files are listed by name. Pictures of the models are made while Yadam is open in a browser.
+- **LUTs** (`.cube`, `.3dl`) are shown on the same photo as presets. A LUT for log footage looks too strong on a normal photo. `.look` files are listed by name.
+- **Add-ons** are things for other apps. Brushes (`.abr`), patterns, gradients and swatches (`.ase`, `.aco`) show an overview and then each one, up to 60. Actions, shapes and styles are listed by name.
+- **Templates:** a website template is one entry, with all of its pages, styles and images. Yadam recognizes it by its `index.html` or `package.json`. Open it to see its files. Fonts, videos and design files inside also appear under their own type. A picture named `preview` or `screenshot` becomes the cover. Yadam does not run the pages, because they can contain foreign scripts.
+- **After Effects and Premiere** files show a picture or video with the same name, or one named `preview` in the same folder or above.
 - **Images, vectors and video** appear as a visual grid. Text and license files open in place.
 - **Photo details:** Yadam reads size, camera, lens, settings, date and keywords from JPEG, PNG, WebP, TIFF and most raw files. Filter images by camera and year, search by camera or lens, and find keywords under **Tag**. The location is not read.
 - **Audio** plays in the list, on the page of a sound and in Files. It goes on while you look at other pages: a small player appears at the bottom when the sound is not on the screen. Click the waveform to jump, and press the space bar to pause. After a song, the next one in the list follows. Browsers cannot play AIFF and WMA files.

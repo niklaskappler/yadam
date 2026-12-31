@@ -18,6 +18,10 @@
 .disclosure[aria-expanded=true] { transform: rotate(90deg); }
 [data-over] { background: var(--ink) !important; color: var(--surface); }
 [data-over] * { color: inherit !important; }
+.lock { display: inline-block; width: 10px; height: 12px; margin-left: 6px; vertical-align: -1px; opacity: .55; }
+.parent-picture { background: none; border: 1px solid var(--line); color: var(--muted); }
+.entry-tile .parent-picture { font-size: 32px; }
+a.entry-open { text-decoration: none; }
 .choose-folder { max-height: min(48dvh, 420px); margin-bottom: 24px; padding: 8px 0; overflow: auto; border-block: 1px solid var(--line); }
 
 .entries { min-height: 50dvh; }

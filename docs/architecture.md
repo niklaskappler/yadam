@@ -25,6 +25,7 @@ Fonts/unpacked/<Family>/…       fonts are grouped by family instead
   <xx>/<sha256>/contents.zip    a readable copy, only for RAR and 7z
   pictures.json                 colors and layout of pictures, can be made again
   sounds.json                   measurements of sounds, can be made again
+  models.json                   facts about 3D models, can be made again
   <xx>/<sha256>/small/          small previews, can be made again
   <xx>/<sha256>/covers/         pictures from inside design files and sounds, created when first shown
 ```
@@ -43,6 +44,7 @@ Earlier versions stored originals in `Files/` and copies in `Assets/<Type>/`. Bo
 | Member | A file inside an archive. Its ID is `<sha256>~<index>`, the position in the archive. |
 | Source | Where assets came from: an archive, or `folder:<name>` for loose files from one folder. |
 | Pack of presets | All presets of one source, shown as one entry. Collections refer to it as `set:<source>`. |
+| Template | A website template: the topmost folder with a start page, and everything below it. Collections refer to it as `project:<ID of the start page>`. |
 | Family | Fonts with the same family name from any source. Collections refer to it as `family:<key>`. |
 
 ### A record
@@ -100,7 +102,11 @@ Files are written under a temporary name and then renamed, so an interruption le
 | `presets.py` | Preset packs, chapters and covers |
 | `folders.py` | The library as it is on disk, and what people may do in each folder |
 | `operations.py` | New folders, move, copy, rename and delete on the Files page |
-| `designs.py` | The pictures inside Figma, XD, Sketch, InDesign and Illustrator files |
+| `designs.py` | The pictures inside design files |
+| `photoshop.py` | Reads Photoshop documents, brushes, patterns, gradients and swatches |
+| `raster.py` | Writes PNG files and draws overviews |
+| `models.py` | 3D models: their parts and textures, facts and pictures. An open window of the app draws them. |
+| `projects.py` | Finds website templates |
 | `sources.py` | Source names, licenses and safe folder names |
 | `formats.py` | Known file types and how a file is described |
 | `fields.py` | Checks for values from the browser |
@@ -116,6 +122,9 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | `file-browser.tsx`, `file-picture.tsx`, `file-dialogs.tsx`, `folder-tree.tsx` | The Files page: views, selection, keys, and drag and drop |
 | `player.tsx` | The one player for all pages, and the small player at the bottom |
 | `sound-page.tsx`, `sound-line.tsx`, `sound-dialog.tsx`, `waveform.tsx` | Sounds: their page, their line in a list, editing, and the waveform |
+| `model-viewer.tsx`, `model-scene.ts`, `model-parts.ts`, `model-drawing.tsx` | 3D models: the viewer, loading with three.js, finding textures, and drawing pictures in the background |
+| `background-work.ts` | Work that an open window does for the service |
+| `project-card.tsx` | A website template in a list |
 | `sound-measuring.tsx`, `sound-worker.ts`, `sound-analysis.ts` | Measuring new sounds in the background |
 | `paged.ts` | Lists that load page by page |
 | `zoom-image.tsx`, `zoom.ts` | Zooming into pictures and previews |
@@ -125,6 +134,7 @@ The app is written in TypeScript. Pages follow the Next.js App Router: `app/page
 | `api.ts` | Requests to the API, and labels |
 | `access.ts`, `../proxy.ts` | Password, allowed host names and protection from other websites |
 | `xmp-settings.ts`, `lrtemplate.ts` | Read presets. Older templates are converted to XMP. |
+| `lut.ts`, `lut-page.tsx` | Reads LUTs and applies them to a photo |
 | `preset-render.ts` | Applies settings to a photo. It is an approximation in sRGB. |
 
 ## Picture worker
@@ -152,7 +162,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | Request | Purpose |
 |---|---|
 | `GET /api/overview` | Types, sources, tags and collections with counts |
-| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&page=` | Search and browse |
+| `GET /api/assets?q=&group=&source=&folder=&tag=&usage=&collection=&project=&app=&camera=&year=&color=&similar=&genre=&mood=&instrument=&theme=&tempo=&key=&length=&page=` | Search and browse |
 | `GET`, `POST /api/assets/<id>` | Details of an asset, change its tags |
 | `GET`, `POST /api/sources/<id>` | A source, change its name, rights and notes |
 | `GET /api/fonts/<family>` | All styles of a family |
@@ -170,6 +180,7 @@ The API is made for the app and can change between versions. Paths are the same 
 | `GET`, `POST /api/layout` | What is still in the folders of earlier versions, move it |
 | `GET`, `POST /api/integrity` | Whether the originals are undamaged, check them now |
 | `GET /api/sounds`, `PUT`, `POST /api/sounds/<id>` | The next sound to measure, store its measurements, change its details |
+| `GET /api/models`, `GET`, `PUT /api/models/<id>` | The next 3D model to draw, its parts and textures, store its picture and facts |
 | `POST /api/searches`, `DELETE /api/searches/<id>` | Save and remove searches |
 | `GET /download/<id>`, `GET /preview/<id>` | File contents, with range requests |
 | `GET /thumbnail/<id>` | A small WebP, or the original until there is one. For sounds, the cover. |

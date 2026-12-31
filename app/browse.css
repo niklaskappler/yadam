@@ -135,7 +135,7 @@
 .duplicate-files li { display: grid; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 
 .project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px 12px; }
-.project-cover { display: grid; align-items: end; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px; background: var(--field); }
+.project-cover { text-decoration: none; display: grid; align-items: end; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 12px; background: var(--field); }
 .project-cover img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .project-cover span { padding: 16px; font-size: 28px; line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .project-foot { display: flex; align-items: center; gap: 12px; padding-top: 8px; font-size: 13px; line-height: 1.35; }

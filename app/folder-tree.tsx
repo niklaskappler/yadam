@@ -63,6 +63,14 @@ export function useDropTarget(path: string, writable: boolean, onDrop?: OnDrop) 
   };
 }
 
+/** Folders that hold the originals and the contents of archives. They cannot be moved, renamed or deleted. */
+const isLocked = ({ path, removable }: Pick<FolderEntry, "path" | "removable">) => !removable && path.includes("/");
+
+export function FolderName({ folder }: { folder: FolderEntry }) {
+  return <>{folder.name}{isLocked(folder) && <svg className="lock" viewBox="0 0 12 14" role="img" aria-label="System folder"><title>System folder. It cannot be moved, renamed or deleted.</title>
+    <path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.4" /><rect x="1.5" y="6" width="9" height="7" rx="1.5" fill="currentColor" /></svg>}</>;
+}
+
 interface TreeProps {
   current: string;
   /** Where a folder leads. Without it, folders are chosen instead of opened. */
@@ -102,8 +110,8 @@ function Node({ folder, depth, ...props }: { folder: FolderEntry; depth: number 
   return <li>
     <div className="tree-row" style={{ "--depth": depth }} {...drop}>
       <Disclosure open={open} shown={nested} name={name} onToggle={() => toggle(path)} />
-      {href ? <Link href={href(path)} aria-current={active}>{name}</Link>
-        : <button type="button" aria-pressed={current === path} onClick={() => writable ? onChoose?.(path) : toggle(path)}>{name}</button>}
+      {href ? <Link href={href(path)} aria-current={active}><FolderName folder={folder} /></Link>
+        : <button type="button" aria-pressed={current === path} onClick={() => writable ? onChoose?.(path) : toggle(path)}><FolderName folder={folder} /></button>}
     </div>
     {open && <Branch path={path} depth={depth + 1} {...props} />}
   </li>;
